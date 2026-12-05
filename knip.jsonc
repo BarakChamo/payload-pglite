@@ -1,0 +1,24 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"treatConfigHintsAsErrors": true,
+	// The published entry points (package.json "exports" point at dist/, built from these; knip reads
+	// "bin" itself).
+	"entry": [
+		"src/index.ts",
+		"src/exports/*.ts",
+		// The dev app: Next.js and the Payload CLI load these by path.
+		"dev/payload.config.ts",
+		"dev/next.config.mjs",
+		"dev/app/**/*.{ts,tsx,js}",
+		"scripts/*.ts",
+		// Each example is a self-contained app; its modules are what a real app would write.
+		"examples/*/src/*.ts",
+	],
+	"project": [
+		"src/**/*.ts",
+		"test/**/*.ts",
+		"dev/**/*.{ts,tsx,mjs}",
+		"examples/**/*.ts",
+		"scripts/**/*.ts",
+	],
+}

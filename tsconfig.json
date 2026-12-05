@@ -1,0 +1,37 @@
+{
+	"compilerOptions": {
+		"verbatimModuleSyntax": true,
+		"allowUnreachableCode": false,
+		"exactOptionalPropertyTypes": true,
+		"lib": ["DOM", "DOM.Iterable", "ES2023"],
+		"target": "ES2022",
+		"module": "NodeNext",
+		"moduleResolution": "nodenext",
+		"jsx": "react-jsx",
+		"strict": true,
+		"skipLibCheck": true,
+		"esModuleInterop": true,
+		"resolveJsonModule": true,
+		"isolatedModules": true,
+		"noUncheckedIndexedAccess": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitOverride": true,
+		"allowJs": true,
+		"noEmit": true,
+		"types": ["node"],
+		"paths": {
+			"@payload-config": ["./dev/payload.config.ts"],
+			"payload-pglite": ["./src/index.ts"],
+			"payload-pglite/server": ["./src/exports/server.ts"]
+		}
+	},
+	"include": ["src", "test", "dev", "scripts", "examples", "*.config.ts"],
+	"exclude": [
+		"node_modules",
+		"dist",
+		"dev/.next",
+		".tmp",
+		// Generated types re-type the Local API for every file; the examples use their own collections.
+		"**/payload-types.ts"
+	]
+}

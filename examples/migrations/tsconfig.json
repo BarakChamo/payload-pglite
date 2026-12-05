@@ -1,0 +1,7 @@
+{
+	// Like a typical Payload app's tsconfig: without verbatimModuleSyntax, so the type-only names in
+	// Payload's generated migrations (`MigrateUpArgs`, `MigrateDownArgs`) are elided when the Payload
+	// CLI loads them through tsx.
+	"extends": "../../tsconfig.json",
+	"compilerOptions": { "verbatimModuleSyntax": false }
+}

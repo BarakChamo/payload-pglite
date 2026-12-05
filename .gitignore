@@ -1,0 +1,60 @@
+# dependencies (bun install)
+node_modules
+
+# output
+out
+dist
+*.tgz
+
+# code coverage
+coverage
+*.lcov
+
+# logs
+logs
+_.log
+report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
+
+# dotenv environment variable files
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# caches
+.eslintcache
+.cache
+*.tsbuildinfo
+
+# IntelliJ based IDEs
+.idea
+
+# Finder (MacOS) folder config
+.DS_Store
+
+# payload / next
+dev/.next
+dev/media
+.tmp
+test-results
+playwright-report
+next-env.d.ts
+
+dev/payload-types.ts
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# Agent skills, installed locally from skills-lock.json (the lock file is committed).
+/.agents/skills/
+/.claude/skills/
+/.openhands/skills/
+
+# Tool caches and agent worktrees
+/.cache/
+/.rumdl_cache/
+/.claude/worktrees/
+
+# Payload's generated types (the dev app's, and any a CLI run writes elsewhere)
+payload-types.ts

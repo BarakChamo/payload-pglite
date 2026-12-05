@@ -1,0 +1,145 @@
+{
+	"name": "payload-pglite",
+	"version": "0.1.0",
+	"description": "Real PostgreSQL for Payload CMS development, tests and CI with nothing to install: an embedded PGlite behind a loopback socket, and a wrapper that fits Payload's own Postgres adapters to it (v3 and v4)",
+	"keywords": [
+		"database",
+		"development",
+		"payload",
+		"payload-plugin",
+		"payloadcms",
+		"pglite",
+		"postgres",
+		"postgresql",
+		"testing",
+		"vercel-postgres"
+	],
+	"homepage": "https://github.com/BarakChamo/payload-pglite#readme",
+	"bugs": {
+		"url": "https://github.com/BarakChamo/payload-pglite/issues"
+	},
+	"license": "MIT",
+	"author": "Barak Chamo",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/BarakChamo/payload-pglite.git"
+	},
+	"bin": {
+		"payload-pglite": "./dist/bin.js"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"CHANGELOG.md",
+		"LICENSE"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./server": {
+			"import": "./dist/exports/server.js",
+			"types": "./dist/exports/server.d.ts",
+			"default": "./dist/exports/server.js"
+		}
+	},
+	"publishConfig": {
+		"access": "public",
+		"provenance": true
+	},
+	"scripts": {
+		"build": "npm run clean && npm run build:types && npm run build:swc && chmod +x dist/bin.js",
+		"build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+		"build:types": "tsc -p tsconfig.build.json",
+		"clean": "rimraf dist *.tsbuildinfo",
+		"dev": "portless payload-pglite tsx scripts/dev.ts",
+		"dev:direct": "tsx scripts/dev.ts",
+		"dev:payload": "cross-env PAYLOAD_CONFIG_PATH=./dev/payload.config.ts tsx src/bin.ts payload",
+		"generate:importmap": "npm run dev:payload generate:importmap",
+		"generate:types": "npm run dev:payload generate:types",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"format": "oxfmt .",
+		"format:check": "oxfmt --check .",
+		"lint": "oxlint",
+		"lint:fix": "oxlint --fix",
+		"lint:md": "rumdl check .",
+		"knip": "knip",
+		"fix": "oxfmt . && oxlint --fix && rumdl check --fix . && oxfmt .",
+		"check:static": "npm run format:check && npm run lint && npm run lint:md && npm run knip && npm run typecheck",
+		"check": "npm run check:static && npm run test:unit && npm run test:int && npm run build",
+		"setup:hooks": "git config core.hooksPath .config/githooks",
+		"test": "npm run test:unit && npm run test:int",
+		"test:unit": "vitest run --project unit",
+		"test:int": "vitest run --project int",
+		"test:e2e": "playwright test",
+		"test:payload3": "scripts/test-payload3.sh",
+		"prepublishOnly": "npm run build",
+		"release:check": "npm run check && npm pack --dry-run"
+	},
+	"dependencies": {
+		"proper-lockfile": "^4.1.2"
+	},
+	"devDependencies": {
+		"@electric-sql/pglite": "0.5.16",
+		"@electric-sql/pglite-socket": "0.2.19",
+		"@payloadcms/db-postgres": "4.0.0-beta.12",
+		"@payloadcms/db-sqlite": "4.0.0-beta.12",
+		"@payloadcms/db-vercel-postgres": "4.0.0-beta.12",
+		"@payloadcms/next": "4.0.0-beta.12",
+		"@payloadcms/ui": "4.0.0-beta.12",
+		"@playwright/test": "1.63.0",
+		"@swc/cli": "0.6.0",
+		"@swc/core": "^1.11.0",
+		"@types/node": "24.12.3",
+		"@types/pg": "8.23.1",
+		"@types/proper-lockfile": "4.1.4",
+		"@types/react": "19.3.0",
+		"@types/react-dom": "19.3.0",
+		"cross-env": "10.1.0",
+		"graphql": "^16.8.1",
+		"knip": "6.45.1",
+		"next": "16.4.6",
+		"oxfmt": "0.79.0",
+		"oxlint": "1.94.0",
+		"oxlint-tsgolint": "7.0.2007",
+		"payload": "4.0.0-beta.12",
+		"pg": "8.23.1",
+		"portless": "0.18.1",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
+		"rimraf": "^6.0.1",
+		"rumdl": "0.3.4",
+		"tsx": "^4.23.15",
+		"typescript": "7.0.2",
+		"vitest": "5.0.1"
+	},
+	"peerDependencies": {
+		"@electric-sql/pglite": ">=0.5.14 <0.6.0",
+		"@electric-sql/pglite-socket": ">=0.2.17 <0.3.0",
+		"payload": "^3.94.0 || ^4.0.0-beta.12"
+	},
+	"peerDependenciesMeta": {
+		"@electric-sql/pglite": {
+			"optional": true
+		},
+		"@electric-sql/pglite-socket": {
+			"optional": true
+		}
+	},
+	"engines": {
+		"node": "^22.23.5 || ^24.22.3 || >=26.13.1"
+	},
+	"trustedDependencies": [
+		"sharp",
+		"esbuild",
+		"@swc/core",
+		"unrs-resolver",
+		"better-sqlite3"
+	]
+}
