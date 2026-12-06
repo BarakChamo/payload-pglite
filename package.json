@@ -25,7 +25,7 @@
 		"url": "git+https://github.com/BarakChamo/payload-pglite.git"
 	},
 	"bin": {
-		"payload-pglite": "./dist/bin.js"
+		"payload-pglite": "dist/bin.js"
 	},
 	"files": [
 		"dist",
