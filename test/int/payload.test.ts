@@ -26,6 +26,13 @@ import {
 	WAIT_TIMEOUT_MS,
 } from '../helpers/contract.js'
 
+/** @description Empties every table but the migration log, the pattern docs/testing.md shows. */
+const WIPE = `DO $$ DECLARE tables text; BEGIN
+	SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
+	FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'payload_migrations';
+	IF tables IS NOT NULL THEN EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE'; END IF;
+END $$`
+
 describe.each(adapters)('$name through the $form', ({ name, form, adapter }) => {
 	let directory: string
 	let database: RunningPGlite
@@ -201,6 +208,45 @@ describe.each(adapters)('$name through the $form', ({ name, form, adapter }) => 
 		await payload.db.connect?.({ hotReload: true })
 		// Then: queries still reach the same data through the single bridge connection
 		await expect(payload.count({ collection: 'posts' })).resolves.toStrictEqual(before)
+	})
+
+	test('should let another client read and write while Payload is running', async () => {
+		// Given: a running Payload with data, and a second client, as a seed script or psql would be
+		const client = new Client({ connectionString: database.url })
+		await client.connect()
+		try {
+			// When: both work at once
+			const [counted] = await Promise.all([
+				client.query<{ count: number }>('SELECT count(*)::int AS count FROM posts'),
+				payload.create({ collection: 'audits', data: { note: 'beside a client' } }),
+				client.query(
+					"INSERT INTO audits (note, updated_at, created_at) VALUES ('from sql', now(), now())",
+				),
+			])
+			// Then: each sees a consistent database, and Payload sees the client's write
+			expect(counted.rows[0]?.count).toBeGreaterThan(0)
+			await expect(
+				payload.count({ collection: 'audits', where: { note: { equals: 'from sql' } } }),
+			).resolves.toStrictEqual({ totalDocs: 1 })
+		} finally {
+			await client.end()
+		}
+	})
+
+	test('should wipe the database in-process and reseed without restarting Payload', async () => {
+		// Given: a Payload with data
+		await expect(payload.count({ collection: 'posts' })).resolves.not.toStrictEqual({
+			totalDocs: 0,
+		})
+		// When: every table is truncated through exec, and Payload writes again
+		await database.exec(WIPE)
+		const reseeded = await payload.create({
+			collection: 'posts',
+			data: { title: 'reseeded', _status: 'published' },
+		})
+		// Then: only the new data exists, with identities restarted
+		await expect(payload.count({ collection: 'posts' })).resolves.toStrictEqual({ totalDocs: 1 })
+		expect(reseeded.id).toBe(1)
 	})
 
 	test('should fail a nested call that skips req with an error naming the cause', async () => {

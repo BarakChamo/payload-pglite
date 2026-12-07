@@ -52,10 +52,11 @@ describe('parseInvocation', () => {
 })
 
 describe('USAGE', () => {
-	test('should name both variables the child receives and the production guard', () => {
+	test('should name both variables the child receives, the switch-off and the production guard', () => {
 		expect(USAGE).toContain('PAYLOAD_PGLITE_URL')
 		expect(USAGE).toContain('DATABASE_URL')
 		expect(USAGE).toContain('PAYLOAD_PGLITE_DATA_DIR')
+		expect(USAGE).toContain('PAYLOAD_PGLITE=off')
 		expect(USAGE).toContain('NODE_ENV=production')
 	})
 })

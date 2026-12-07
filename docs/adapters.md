@@ -69,7 +69,7 @@ With a `url`, once Payload initialises the adapter:
 | Setting                        | Becomes                        | Why                                                                                                          |
 | ------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `pool.connectionString`        | `url`                          | Your configured `DATABASE_URL` is ignored while PGlite runs, so development never touches a shared database. |
-| `pool.max`                     | `1`                            | The socket serves one connection at a time.                                                                  |
+| `pool.max`                     | `1`                            | PGlite runs one transaction at a time; a second connection would only wait, without an explanation.          |
 | `pool.connectionTimeoutMillis` | `connectionTimeoutMs`          | So a stuck wait fails with an explanation instead of hanging.                                                |
 | other `pool` options           | kept                           | `ssl`, `idleTimeoutMillis`, `application_name` and the rest pass through.                                    |
 | `readReplicas`                 | off                            | Each replica opens another pool.                                                                             |

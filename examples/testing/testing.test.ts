@@ -80,6 +80,48 @@ describe('comment moderation', () => {
 	})
 })
 
+/** @description An idempotent seed: it creates the welcome comment only if it is missing. */
+async function seed(payload: Payload) {
+	const existing = await payload.count({
+		collection: 'comments',
+		where: { body: { equals: 'Welcome!' } },
+	})
+	if (existing.totalDocs === 0) {
+		await payload.create({ collection: 'comments', data: { body: 'Welcome!' } })
+	}
+}
+
+describe('a seed that runs again after a wipe', () => {
+	let app: TestPayload
+
+	beforeAll(async () => {
+		app = await startTestPayload({ collections: () => [Comments, ModerationLog] })
+	})
+
+	afterAll(async () => {
+		await app.stop()
+	})
+
+	test('seeds once, skips the second run, and seeds again after a wipe', async () => {
+		await seed(app.payload)
+		await seed(app.payload)
+		await expect(app.payload.count({ collection: 'comments' })).resolves.toStrictEqual({
+			totalDocs: 1,
+		})
+
+		await app.reset()
+		await expect(app.payload.count({ collection: 'comments' })).resolves.toStrictEqual({
+			totalDocs: 0,
+		})
+
+		await seed(app.payload)
+		const { rows } = await app.database.query<{ id: number; body: string }>(
+			'SELECT id, body FROM comments',
+		)
+		expect(rows).toStrictEqual([{ id: 1, body: 'Welcome!' }])
+	})
+})
+
 describe('a hook that forgets req', () => {
 	/** @description The same moderation, written with the common mistake: no `req` on the nested call. */
 	const ForgetfulComments: CollectionConfig = {

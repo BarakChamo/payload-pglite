@@ -188,8 +188,9 @@
 			}
 		},
 		{
-			// The command's single read of the environment (data directory, NODE_ENV).
-			"files": ["src/env.ts"],
+			// The command's single read of the environment (data directory, NODE_ENV), and the one
+			// switch Payload's adapters offer to force a schema push (src/push.ts).
+			"files": ["src/env.ts", "src/push.ts"],
 			"rules": { "node/no-process-env": "off" }
 		},
 		{

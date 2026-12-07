@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** @description The `payload-pglite` executable. */
 
-import { dataDirSetting, inheritedEnvironment, isProduction } from './env.js'
+import { dataDirSetting, inheritedEnvironment } from './env.js'
 import { parseInvocation, runWithPGlite, USAGE } from './launcher.js'
 
 async function main(): Promise<number> {
@@ -12,12 +12,6 @@ async function main(): Promise<number> {
 	}
 	if (invocation.kind === 'invalid') {
 		process.stderr.write(USAGE)
-		return 1
-	}
-	if (isProduction) {
-		process.stderr.write(
-			'payload-pglite: refusing to run with NODE_ENV=production. PGlite is for development, tests and CI.\n',
-		)
 		return 1
 	}
 	return runWithPGlite({

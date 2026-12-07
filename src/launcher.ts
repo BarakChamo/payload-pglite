@@ -1,13 +1,13 @@
 /**
- * @description The `payload-pglite` command: starts the checkout's database, runs one development
- * command with its URL, and owns the teardown.
+ * @description The `payload-pglite` command: starts the checkout's database (or finds the one
+ * already running), runs one development command with its URL, and owns the teardown.
  */
 
 import { spawn } from 'node:child_process'
 import { constants } from 'node:os'
 import { resolve as resolvePath } from 'node:path'
 
-import { startPGlite } from './server.js'
+import { PGliteStartError, startPGlite } from './server.js'
 
 export const USAGE = `Usage: payload-pglite [--cwd <directory>] <command> [arguments...]
 
@@ -15,12 +15,21 @@ Starts an embedded PostgreSQL (PGlite) for development, then runs <command> with
 PAYLOAD_PGLITE_URL and DATABASE_URL set to its loopback URL. The database lives in
 PAYLOAD_PGLITE_DATA_DIR (default .cache/pglite), relative to --cwd.
 
+If another payload-pglite already has that database open (a dev server), <command>
+joins it instead: run seeds and migrations while the dev server is up. Inside
+another payload-pglite command (PAYLOAD_PGLITE_URL already set), <command> runs on
+that database.
+
 Examples:
   payload-pglite next dev
   payload-pglite payload migrate:create
   payload-pglite --cwd apps/admin npm run dev
 
-Refuses NODE_ENV=production: PGlite is for development, tests and CI.
+PAYLOAD_PGLITE=off runs <command> untouched, without PGlite: set it where the same
+script runs against a real database (staging, a deploy, CI with Postgres).
+
+Refuses NODE_ENV=production, unless PAYLOAD_PGLITE=off: PGlite is for development,
+tests and CI.
 `
 
 /** @description What the command line asked for. */
@@ -64,29 +73,17 @@ type RunOptions = {
 	readonly stderr: (text: string) => void
 }
 
+type ChildOptions = Pick<RunOptions, 'cwd' | 'command' | 'args' | 'stderr'> & {
+	readonly env: NodeJS.ProcessEnv
+}
+
 /**
- * @description Starts the database, runs the child with its URL, forwards SIGINT, SIGTERM and
- * SIGHUP, kills a child that ignores them after ten seconds, closes the database once the child
- * has exited, and resolves to the child's exit code.
+ * @description Runs the child, forwards SIGINT, SIGTERM and SIGHUP, kills a child that ignores them
+ * after ten seconds, and resolves to the child's exit code.
  */
-export async function runWithPGlite(options: RunOptions): Promise<number> {
-	const { cwd, command, args, dataDir, environment, stderr } = options
-	let database
-	try {
-		database = await startPGlite({ dataDir: resolvePath(cwd, dataDir) })
-	} catch (error) {
-		stderr(
-			`payload-pglite: ${error instanceof Error ? error.message : 'the database failed to start.'}\n`,
-		)
-		return 1
-	}
+async function runChild({ cwd, command, args, env, stderr }: ChildOptions): Promise<number> {
 	let termination: NodeJS.Timeout | undefined
-	const child = spawn(command, args, {
-		stdio: 'inherit',
-		cwd,
-		// The generated URL overrides any shared development database setting.
-		env: { ...environment, DATABASE_URL: database.url, PAYLOAD_PGLITE_URL: database.url },
-	})
+	const child = spawn(command, args, { stdio: 'inherit', cwd, env })
 	const forward = (signal: NodeJS.Signals) => {
 		child.kill(signal)
 		termination ??= setTimeout(() => {
@@ -121,6 +118,61 @@ export async function runWithPGlite(options: RunOptions): Promise<number> {
 		process.removeListener('SIGINT', interrupt)
 		process.removeListener('SIGTERM', terminate)
 		process.removeListener('SIGHUP', hangup)
+	}
+}
+
+/** @description The child's environment, pointed at `url`. */
+function withURL(environment: Readonly<NodeJS.ProcessEnv>, url: string): NodeJS.ProcessEnv {
+	// The PGlite URL overrides any shared development database setting.
+	return { ...environment, DATABASE_URL: url, PAYLOAD_PGLITE_URL: url }
+}
+
+/**
+ * @description Runs the command on the right database and resolves to its exit code:
+ *
+ * - `PAYLOAD_PGLITE=off`: untouched, without PGlite, in any environment.
+ * - `NODE_ENV=production`: refused.
+ * - `PAYLOAD_PGLITE_URL` already set (inside another `payload-pglite`): on that database.
+ * - The directory held by a running `payload-pglite` or `startPGlite`: on its database.
+ * - Otherwise: starts the database, and closes it once the child has exited.
+ */
+export async function runWithPGlite(options: RunOptions): Promise<number> {
+	const { cwd, command, args, dataDir, environment, stderr } = options
+	const child = { cwd, command, args, stderr }
+	if (environment['PAYLOAD_PGLITE']?.trim().toLowerCase() === 'off') {
+		stderr(`payload-pglite: PAYLOAD_PGLITE=off, running "${command}" without PGlite.\n`)
+		return runChild({ ...child, env: { ...environment } })
+	}
+	if (environment.NODE_ENV === 'production') {
+		stderr(
+			'payload-pglite: refusing to run with NODE_ENV=production. PGlite is for development, ' +
+				'tests and CI; set PAYLOAD_PGLITE=off to run the command without it.\n',
+		)
+		return 1
+	}
+	const outer = environment['PAYLOAD_PGLITE_URL']?.trim()
+	if (outer !== undefined && outer !== '') {
+		return runChild({ ...child, env: withURL(environment, outer) })
+	}
+	let database
+	try {
+		database = await startPGlite({ dataDir: resolvePath(cwd, dataDir) })
+	} catch (error) {
+		if (error instanceof PGliteStartError && error.owner !== undefined) {
+			const { pid, command: holder } = error.owner
+			stderr(
+				`payload-pglite: using the database already open in process ${String(pid)} (${holder}).\n`,
+			)
+			return runChild({ ...child, env: withURL(environment, error.owner.url) })
+		}
+		stderr(
+			`payload-pglite: ${error instanceof Error ? error.message : 'the database failed to start.'}\n`,
+		)
+		return 1
+	}
+	try {
+		return await runChild({ ...child, env: withURL(environment, database.url) })
+	} finally {
 		await database.close()
 	}
 }

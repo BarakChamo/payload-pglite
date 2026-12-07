@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.2.0 (2026-12-07)
+
+Seeding and multi-run testing, from [#1](https://github.com/BarakChamo/payload-pglite/issues/1): seed and migrate while the dev server runs, one script for local and deployed databases, SQL next to a running Payload in tests, and fresh databases that always get their schema.
+
+### Features
+
+- **Several clients on one database.** Any number of clients can connect to a PGlite URL at once: a dev server, a seed script, `psql`, a `pg` client in a test. They take turns on PGlite's single session, one transaction or request at a time, through a session proxy in front of the socket. A client that disconnects inside a transaction has it rolled back. Before, the socket served one connection and turned others away (`ECONNRESET`).
+- **Seed and migrate while the dev server runs.** A second `payload-pglite` on a data directory that's already open no longer fails with `DATABASE_BUSY`: it joins the running database and says which process it joined. `payload-pglite tsx scripts/seed.ts` and `payload-pglite payload migrate` work with `next dev` still up.
+- **`PAYLOAD_PGLITE=off`** makes the command run your command untouched, without PGlite, in any environment, including `NODE_ENV=production`. One `"seed": "payload-pglite tsx scripts/seed.ts"` serves local development and staging, with no wrapper script and no guard against a fallback database.
+- **Nested commands share one database.** Inside another `payload-pglite` (`PAYLOAD_PGLITE_URL` already set), the command runs on that database instead of starting a second one.
+- **`database.query(sql, params)` and `database.exec(sql)`** on `startPGlite`'s result run SQL in-process while Payload keeps running, to inspect, wipe or prepare tables in tests. They take their turn behind connected clients, refuse to run while a transaction is open instead of deadlocking, and roll back a transaction a call leaves open.
+- **A fresh database always gets its schema.** `withPGlite` forces Drizzle's schema push on the first connect to each PGlite database, so a second fresh database in one process (a test that starts over, two suites in one worker) is no longer left without tables. `PAYLOAD_FORCE_DRIZZLE_PUSH=true` is no longer needed in tests. Hot reloads of the same database keep the usual skip.
+- **`DATABASE_BUSY` names the holder.** A persistent database records its process, command, start time and URL in `<dataDir>/.payload-pglite.json`. The error message names the process and command, and `PGliteStartError.owner` carries the record, including the URL that joins the running database.
+
+### Changes
+
+- `RunningPGlite.url` now points at the session proxy and carries an `application_name=payload-pglite-<id>` tag that tells databases apart. Treat it as opaque, as before.
+- With `NODE_ENV=production`, the refusal message now mentions `PAYLOAD_PGLITE=off`.
+- New exported types from `payload-pglite/server`: `PGliteQueryResult` and `PGliteOwner`.
+
+### Docs and examples
+
+- Development: seeding and migrating while the dev server runs, one script for local and deployed, and the shared session.
+- Testing: SQL alongside Payload, wiping and re-seeding, schema push without the environment variable, and timeouts and worker counts for many test files in parallel.
+- Troubleshooting: entries for the errors as they appear, including `relation "…" does not exist`, `Hook timed out in 10000ms`, `read ECONNRESET` and a seed that wrote to the wrong database.
+- How it works: the session proxy, finding a running database, and the schema push on a new database.
+- The testing example's helper returns `database` and a `reset()`, and a new test re-runs a seed after a wipe.
+
+### Upgrading
+
+Nothing is required. You can remove `PAYLOAD_FORCE_DRIZZLE_PUSH=true` from test setups, remove root-level wrapper scripts that only existed to add `payload-pglite`, and replace the `payload.destroy()` → `pg.Client` → `TRUNCATE` → new `getPayload` key workaround with `await database.exec(...)`.
+
 ## 0.1.0 (2026-12-06)
 
 First release.
