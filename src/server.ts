@@ -11,6 +11,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import type { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import lockfile from 'proper-lockfile'
 
+import { COPY_FROM_STDIN_REFUSED, isCopyFromStdin } from './copy.js'
 import { SessionGate } from './gate.js'
 import { OWNER_FILE, ownerRecord, readOwner } from './owner.js'
 import type { PGliteOwner } from './owner.js'
@@ -213,7 +214,11 @@ export async function startPGlite(options: StartPGliteOptions = {}): Promise<Run
 	const engine = db
 	const resources = { proxy, server, db, ownerFile, release }
 	let closing: Promise<void> | undefined
-	const inTurn = async <T>(task: () => Promise<T>): Promise<T> => {
+	const inTurn = async <T>(sql: string, task: () => Promise<T>): Promise<T> => {
+		// In-process, PGlite would block the whole Node.js process, not only the database.
+		if (isCopyFromStdin(sql)) {
+			throw new Error(COPY_FROM_STDIN_REFUSED)
+		}
 		// Checked before waiting: the caller's own open transaction would hold the turn forever.
 		if (engine.isInTransaction()) {
 			throw new Error(
@@ -241,13 +246,13 @@ export async function startPGlite(options: StartPGliteOptions = {}): Promise<Run
 	return {
 		url,
 		query: async (sql, params = []) =>
-			inTurn(async () => {
+			inTurn(sql, async () => {
 				const { rows, affectedRows } = await engine.query(sql, [...params])
 				// The caller names the row type, as with any SQL client.
 				return { rows: rows as never[], affectedRows }
 			}),
 		exec: async (sql) =>
-			inTurn(async () => {
+			inTurn(sql, async () => {
 				await engine.exec(sql)
 			}),
 		close: async () => {

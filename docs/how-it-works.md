@@ -26,7 +26,19 @@ PGlite is a single-session engine: one backend, one transaction at a time. The s
 
 The session proxy prevents that. Every client connects to the proxy, which gives each its own connection to the socket server but lets only one of them send at a time. A client takes the session with its first message and keeps it until it is idle again, which the proxy reads from the protocol itself: every request answered (each simple query and each Sync gets a ReadyForQuery back), no extended-protocol batch half sent, and the last ReadyForQuery reporting no open transaction. Then the next waiting client goes. A client that disconnects inside a transaction has it rolled back, and the session moves on.
 
-What clients share, because there is one session: settings changed with `SET`, temporary tables and named prepared statements are visible to the next client. Payload's adapters use none of them.
+What clients share, because there is one session:
+
+- **Settings changed with `SET`, and temporary tables**, are visible to every other client.
+- **Named prepared statements** live in the one session, so two clients can't prepare a statement under the same name: the second gets `prepared statement "…" already exists`. Unnamed statements, which node-postgres and Payload's adapters use, are kept apart by the turn-taking.
+- **LISTEN/NOTIFY** works within one client, but not between clients: a `NOTIFY` from one client is never delivered to another client's `LISTEN`.
+
+Payload's adapters use none of these.
+
+How long a turn can last: a transaction holds the session until it ends, however long that is. Every other client waits for it, the dev server included, and `connectionTimeoutMs` doesn't apply, because the waiting client already has its connection; only the session is busy. A `BEGIN` left open in `psql` makes the dev server wait until it is committed or rolled back.
+
+## COPY FROM STDIN is refused
+
+PGlite can't receive COPY data over a connection. Its backend tries to read the rows before the client has sent them, fails with `protocol synchronization was lost`, and stops answering every client; in-process, it blocks Node.js itself. So `COPY … FROM STDIN` never reaches PGlite. The session proxy recognises it in a simple query or a Parse message and sends PGlite a statement that fails with an explanation instead, so the client gets an ordinary error and the database keeps serving everyone. `query` and `exec` refuse it before running anything. Load rows with `INSERT` (multi-row `VALUES` is fast). `COPY … TO STDOUT` works.
 
 The wrapper still sets Payload's pool to one connection. A second pooled connection would only wait for the first: the session is serialized either way, and a nested call that forgot `req` would wait silently instead of failing with an explanation. Read replicas are switched off for the same reason: each opens another pool.
 
@@ -64,4 +76,5 @@ node-postgres queues a request for a connection when the pool's one connection i
 - **Not a production database.** One process, one session.
 - **Not a model of your production's concurrency.** Row locks, isolation and deadlocks between concurrent transactions don't happen when transactions take turns; test those against a real Postgres.
 - **Not PostGIS.** PGlite has no PostGIS, so `point` fields, which need it on Postgres, don't work. This package loads no other extensions either; Payload's adapters need none for anything else.
+- **Not a COPY target.** `COPY … FROM STDIN` (psql's `\copy … from`, `pg-copy-streams`, `pg_restore` of a plain dump with data) is refused; see above. `COPY … TO STDOUT` works.
 - **Not shared.** The socket listens on loopback only; it has no authentication beyond that. Don't expose it to a network or another container.

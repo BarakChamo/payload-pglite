@@ -52,7 +52,9 @@ npx payload-pglite payload migrate
 
 The second command finds the dev server's database through `.payload-pglite.json`, prints `using the database already open in process <pid> (<command>)`, and runs on it. When it ends, the dev server's database keeps running.
 
-Both processes are clients of one PGlite session, and they take turns: a client keeps the session from its first query until it is idle again (every query answered, no transaction open), and the other waits. A long seed transaction pauses the dev server's queries until it commits, and the other way round. A seed that boots Payload pushes its schema like the dev server does, so run it from the same branch.
+Both processes are clients of one PGlite session, and they take turns: a client keeps the session from its first query until it is idle again (every query answered, no transaction open), and the other waits. A long seed transaction pauses the dev server's queries until it commits, and the other way round; `connectionTimeoutMs` doesn't cut that wait short, so keep seed transactions short. A seed that boots Payload pushes its schema like the dev server does, so run it from the same branch.
+
+Seeds that load data with `COPY … FROM STDIN` (`pg-copy-streams`, a plain-text `pg_dump` with data) are refused with `COPY FROM STDIN is not supported`, because PGlite can't receive COPY data and would stop answering; use `INSERT` instead. A `LISTEN` in the dev server doesn't receive a seed's `NOTIFY`: clients share one session, and notifications don't cross between them.
 
 ## One script, local and deployed
 
@@ -120,7 +122,7 @@ While the command runs, any Postgres client can connect through `DATABASE_URL`, 
 payload-pglite sh -c 'psql "$DATABASE_URL"'
 ```
 
-An open transaction in `psql` (`BEGIN` without `COMMIT`) holds the session, and the dev server waits for it.
+An open transaction in `psql` (`BEGIN` without `COMMIT`) holds the session, and the dev server waits for it. `\copy … to` works; `\copy … from` is refused with an error (PGlite can't receive COPY data). `SET` in `psql` changes the setting for the dev server too: there is one session.
 
 The command runs your program directly, without a shell, so `$DATABASE_URL` must be expanded by a shell inside it, as above.
 

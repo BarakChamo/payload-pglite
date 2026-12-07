@@ -94,7 +94,7 @@ const { rows } = await database.query<{ title: string }>('SELECT title FROM post
 await database.exec('UPDATE posts SET title = upper(title)')
 ```
 
-They take their turn behind Payload's queries. Call them between Payload operations: with a transaction open (one you began with `payload.db.beginTransaction()` and haven't ended), they throw instead of waiting for it.
+They take their turn behind Payload's queries. Call them between Payload operations: with a transaction open (one you began with `payload.db.beginTransaction()` and haven't ended), they throw instead of waiting for it. They refuse `COPY … FROM STDIN`, which would block the test process; insert fixture rows with `INSERT` instead.
 
 Any other client can connect to `database.url` too, at the same time as Payload: a `pg` client, a tool under test, a second Payload. They take turns on PGlite's one session, a transaction at a time.
 

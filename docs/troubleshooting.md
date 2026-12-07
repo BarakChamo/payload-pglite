@@ -86,6 +86,22 @@ Starting PGlite and pushing Payload's schema took longer than Vitest's default h
 
 payload-pglite 0.1 served one connection at a time, so a `pg` client opened next to a running Payload was turned away. From 0.2 any number of clients connect and take turns; upgrade. In tests, `database.query` and `database.exec` run SQL without a connection at all; see [Testing](testing.md#sql-alongside-payload).
 
+## `payload-pglite: COPY FROM STDIN is not supported`
+
+A client, or `query`/`exec`, sent `COPY … FROM STDIN`: `psql`'s `\copy … from`, `pg-copy-streams`, a plain-text `pg_dump` with data, a seed tool that bulk-loads. PGlite can't receive COPY data over a connection, and trying would stop the database for every client, so it is refused before it reaches PGlite. The database keeps running. Load the rows with `INSERT` (multi-row `VALUES` for speed). Exporting with `COPY … TO STDOUT` works. Before 0.2.1, the same statement hung the database until it was restarted.
+
+## The dev server waits while a seed or `psql` runs
+
+Another client is inside a transaction, and PGlite runs one at a time: the dev server's queries wait until it commits or rolls back. `connectionTimeoutMs` doesn't fail them, because the dev server already has its connection. Keep seed transactions short, and end transactions you open in `psql`.
+
+## A `NOTIFY` from a script never reaches the dev server's `LISTEN`
+
+Clients share PGlite's one session, and a notification goes back to the connection that ran `NOTIFY`, never to another client. LISTEN/NOTIFY works within a single client only. Use it against a real Postgres, or call the dev server over HTTP.
+
+## `prepared statement "…" already exists`
+
+Two clients prepared statements under the same name, which share one session in PGlite. Use different names, or unnamed statements (node-postgres's default).
+
 ## `does not provide an export named 'MigrateDownArgs'`
 
 A generated migration imports types as values and your `tsconfig.json` sets `verbatimModuleSyntax`; see [Migrations](migrations.md#generated-files-and-verbatimmodulesyntax).
