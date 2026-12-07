@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 (2026-12-07)
+
+Documentation only; no code changes.
+
+### Docs
+
+- The README compares payload-pglite with Docker or local Postgres, a shared cloud database and the SQLite adapter, and lists what makes it different.
+- New README examples: seeding while the dev server runs, one seed script for local and staging, monorepos and Turborepo, git worktrees, inspecting with `psql`, a complete per-file test helper with a wipe and reseed, transactions that roll back, CI with no database service, and migrations.
+- The command's behavior in each situation, and the API at a glance, as tables.
+
 ## 0.2.1 (2026-12-07)
 
 ### Fixes
