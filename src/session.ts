@@ -9,6 +9,7 @@
 import { connect, createServer } from 'node:net'
 import type { Socket } from 'node:net'
 
+import { guarded } from './copy.js'
 import type { SessionGate } from './gate.js'
 
 /** @description Startup codes that are not a startup message. */
@@ -81,14 +82,8 @@ function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void
 	let awaiting = 0
 	let batchOpen = false
 	let status = 'I'
-	const sent = scanMessages((type) => {
-		if (REQUESTS.has(type)) {
-			awaiting += 1
-			batchOpen = false
-		} else if (BATCH_MESSAGES.has(type)) {
-			batchOpen = true
-		}
-	})
+	// Bytes of a client message not yet complete: messages are forwarded whole, after the guard.
+	let partial: Buffer = Buffer.alloc(0)
 	const received = scanMessages((type, first) => {
 		if (type === 'Z') {
 			awaiting = Math.max(awaiting - 1, 0)
@@ -102,7 +97,7 @@ function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void
 			status === 'I' &&
 			!batchOpen &&
 			startup === undefined &&
-			sent.atBoundary() &&
+			partial.length === 0 &&
 			queued.length === 0
 		if (holding && idle) {
 			holding = false
@@ -135,8 +130,28 @@ function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void
 	}
 
 	const typed = (chunk: Buffer): void => {
-		sent.push(chunk)
-		forward(chunk)
+		const pending = partial.length === 0 ? chunk : Buffer.concat([partial, chunk])
+		const complete: Buffer[] = []
+		let offset = 0
+		while (
+			pending.length - offset >= 5 &&
+			pending.length - offset >= 1 + pending.readInt32BE(offset + 1)
+		) {
+			const end = offset + 1 + pending.readInt32BE(offset + 1)
+			const type = String.fromCodePoint(pending[offset] ?? 0)
+			if (REQUESTS.has(type)) {
+				awaiting += 1
+				batchOpen = false
+			} else if (BATCH_MESSAGES.has(type)) {
+				batchOpen = true
+			}
+			complete.push(guarded(type, pending.subarray(offset, end)))
+			offset = end
+		}
+		partial = pending.subarray(offset)
+		if (complete.length > 0) {
+			forward(Buffer.concat(complete))
+		}
 	}
 
 	// Untyped messages come first: SSL and GSS requests are refused here (the URL says

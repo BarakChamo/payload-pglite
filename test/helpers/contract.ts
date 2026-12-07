@@ -15,7 +15,8 @@ import type {
 
 /** @description Deliberately remote: the wrapper must route the adapter to PGlite regardless. */
 const CONFIGURED_URL = 'postgres://app@db.example.invalid:5432/app'
-export const WAIT_TIMEOUT_MS = 1000
+// Long enough for 20 queued requests on a loaded CI runner, short enough for the forgotten-req case.
+export const WAIT_TIMEOUT_MS = 5000
 
 /** @description Open access: the suite tests the database contract, not access control. */
 const access = { create: () => true, read: () => true, update: () => true, delete: () => true }

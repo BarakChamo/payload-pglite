@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1 (2026-12-07)
+
+### Fixes
+
+- **`COPY … FROM STDIN` no longer stops the database.** PGlite can't receive COPY data over a connection: its backend failed with `protocol synchronization was lost` and stopped answering every client until the database was restarted, and in-process `query`/`exec` blocked Node.js itself. This was the case in 0.1.0 too. The statement is now refused before it reaches PGlite, over the simple and extended protocols and in `query`/`exec`, with `payload-pglite: COPY FROM STDIN is not supported …`; the database keeps serving every client. Inside a transaction, the refusal fails the transaction like any error. `COPY … TO STDOUT` is unaffected and works.
+
+### Docs
+
+- How it works: what clients share through the single session (settings, temporary tables, named prepared statements), LISTEN/NOTIFY working within one client only, how long a transaction holds other clients, and why COPY FROM STDIN is refused.
+- Troubleshooting: entries for the COPY refusal, a dev server waiting on a seed's or `psql`'s transaction, a `NOTIFY` that never reaches another client, and clashing prepared-statement names.
+- Development, testing, API reference and the README's compatibility table state the same limits.
+
+### Tests
+
+- New integration suites for COPY out, the COPY FROM STDIN refusal (simple and extended protocol, inside a transaction, in-process), LISTEN/NOTIFY, shared session state, and a long transaction holding Payload past `connectionTimeoutMs` without failing it.
+- The Payload contract suite's wait limit is 5 s (was 1 s), so 20 queued requests don't time out on a loaded machine.
+
 ## 0.2.0 (2026-12-07)
 
 Seeding and multi-run testing, from [#1](https://github.com/BarakChamo/payload-pglite/issues/1): seed and migrate while the dev server runs, one script for local and deployed databases, SQL next to a running Payload in tests, and fresh databases that always get their schema.

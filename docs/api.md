@@ -101,7 +101,7 @@ type PGliteQueryResult<Row> = {
 
 Starts PGlite behind a loopback socket on a port the operating system picks. Clients take turns on PGlite's single session: one holds it from its first query until it is idle again (every query answered, no transaction open), and the next waits. With a `dataDir`, it writes `<dataDir>/.payload-pglite.json` (see `PGliteOwner`) and removes it on `close`. It installs no process signal handlers and reads no environment variables; close it yourself, after the clients that use it.
 
-`query` and `exec` run SQL inside the process, with no connection, in turn with the connected clients. Use them in tests to inspect, wipe or prepare tables between Payload calls. Both throw if a transaction is open when they are called (they would wait for it, and in a test that transaction is usually the caller's own). A transaction must begin and end within one `exec` call; one left open is rolled back and the call throws.
+`query` and `exec` run SQL inside the process, with no connection, in turn with the connected clients. Use them in tests to inspect, wipe or prepare tables between Payload calls. Both throw if a transaction is open when they are called (they would wait for it, and in a test that transaction is usually the caller's own). A transaction must begin and end within one `exec` call; one left open is rolled back and the call throws. Both refuse `COPY … FROM STDIN` before running anything (PGlite would block the process); connected clients get the same refusal as an ordinary error. See [How it works](how-it-works.md#copy-from-stdin-is-refused).
 
 Throws `PGliteStartError`.
 

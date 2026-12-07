@@ -150,13 +150,14 @@ Each example has its own README and tests that run in CI.
 
 ## Compatibility
 
-|          |                                                                                                |
-| -------- | ---------------------------------------------------------------------------------------------- |
-| Payload  | 3 (≥ 3.94) and 4 (beta)                                                                        |
-| Adapters | `@payloadcms/db-postgres`, `@payloadcms/db-vercel-postgres` (without `forceUseVercelPostgres`) |
-| PGlite   | `@electric-sql/pglite` 0.5, `@electric-sql/pglite-socket` 0.2                                  |
-| Node     | 22, 24, 26+ (as Payload requires)                                                              |
-| Use      | Development, tests and CI. Never production.                                                   |
+|          |                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Payload  | 3 (≥ 3.94) and 4 (beta)                                                                                                                                 |
+| Adapters | `@payloadcms/db-postgres`, `@payloadcms/db-vercel-postgres` (without `forceUseVercelPostgres`)                                                          |
+| PGlite   | `@electric-sql/pglite` 0.5, `@electric-sql/pglite-socket` 0.2                                                                                           |
+| Node     | 22, 24, 26+ (as Payload requires)                                                                                                                       |
+| Use      | Development, tests and CI. Never production.                                                                                                            |
+| Limits   | One transaction at a time; `COPY … FROM STDIN` refused; LISTEN/NOTIFY within one client only ([details](docs/how-it-works.md#one-session-many-clients)) |
 
 CI runs every suite on Payload 3 and 4. payload-pglite is pre-1.0, so minor versions may still change the API; the [changelog](CHANGELOG.md) lists every change.
 

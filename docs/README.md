@@ -8,7 +8,7 @@ New here? Start with the [quick start](../README.md#quick-start).
 | [Development](development.md)         | The `payload-pglite` command: dev servers, the Payload CLI, seeding while the dev server runs, one script for local and deployed, data directories, worktrees, monorepos and signals |
 | [Testing](testing.md)                 | `startPGlite` in Vitest or Jest: in-memory databases, one Payload per file, SQL alongside Payload, wiping and re-seeding, transactions, parallel suites and CI                       |
 | [Migrations](migrations.md)           | Schema push vs migrations, and generating and running migrations against PGlite                                                                                                      |
-| [How it works](how-it-works.md)       | The socket, the shared session, joining a running database, reconnects, explained waits, and why production stays untouched                                                          |
+| [How it works](how-it-works.md)       | The socket, the shared session and its limits (COPY, LISTEN/NOTIFY, long transactions), joining a running database, reconnects, explained waits, and why production stays untouched  |
 | [Troubleshooting](troubleshooting.md) | Every error this package raises, what causes it, and the fix                                                                                                                         |
 | [API reference](api.md)               | Every export, type, error, environment variable and command-line argument                                                                                                            |
 
