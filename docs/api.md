@@ -1,10 +1,10 @@
 # API reference
 
-| Entry                   | Exports                                                                                          | Loads PGlite |
-| ----------------------- | ------------------------------------------------------------------------------------------------ | ------------ |
-| `payload-pglite`        | `withPGlite`, `pglitePlugin`, `PGLITE_PLUGIN_SLUG`, `PGliteConnectionWaitError`, `PGliteOptions` | No           |
-| `payload-pglite/server` | `startPGlite`, `PGliteStartError`, `StartPGliteOptions`, `RunningPGlite`, `PGliteStartErrorCode` | When started |
-| `payload-pglite` (bin)  | The command                                                                                      | Yes          |
+| Entry                   | Exports                                                                                                                              | Loads PGlite |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| `payload-pglite`        | `withPGlite`, `pglitePlugin`, `PGLITE_PLUGIN_SLUG`, `PGliteConnectionWaitError`, `PGliteOptions`                                     | No           |
+| `payload-pglite/server` | `startPGlite`, `PGliteStartError`, `StartPGliteOptions`, `RunningPGlite`, `PGliteQueryResult`, `PGliteOwner`, `PGliteStartErrorCode` | When started |
+| `payload-pglite` (bin)  | The command                                                                                                                          | Yes          |
 
 ## `withPGlite`
 
@@ -72,8 +72,18 @@ type StartPGliteOptions = {
 }
 
 type RunningPGlite = {
-	/** @description Postgresql://postgres:postgres@127.0.0.1:<port>/postgres?sslmode=disable. */
+	/**
+	 * @description Postgresql://postgres:postgres@127.0.0.1:<port>/postgres?sslmode=disable&application_name=…
+	 * Any number of clients can connect; they take turns on the one session.
+	 */
 	readonly url: string
+	/** @description Runs one statement, with $1-style parameters, in-process. */
+	readonly query: <Row = Record<string, unknown>>(
+		sql: string,
+		params?: readonly unknown[],
+	) => Promise<PGliteQueryResult<Row>>
+	/** @description Runs one or more statements without parameters, in-process. */
+	readonly exec: (sql: string) => Promise<void>
 	/**
 	 * @description Stops the socket, flushes the data and releases the lock. Safe to call more than
 	 * once.
@@ -82,7 +92,16 @@ type RunningPGlite = {
 }
 ```
 
-Starts PGlite behind a loopback socket on a port the operating system picks. The socket serves one connection at a time. It installs no process signal handlers and reads no environment variables; close it yourself, after the clients that use it.
+```ts
+type PGliteQueryResult<Row> = {
+	readonly rows: Row[]
+	readonly affectedRows?: number | undefined // for INSERT, UPDATE and DELETE
+}
+```
+
+Starts PGlite behind a loopback socket on a port the operating system picks. Clients take turns on PGlite's single session: one holds it from its first query until it is idle again (every query answered, no transaction open), and the next waits. With a `dataDir`, it writes `<dataDir>/.payload-pglite.json` (see `PGliteOwner`) and removes it on `close`. It installs no process signal handlers and reads no environment variables; close it yourself, after the clients that use it.
+
+`query` and `exec` run SQL inside the process, with no connection, in turn with the connected clients. Use them in tests to inspect, wipe or prepare tables between Payload calls. Both throw if a transaction is open when they are called (they would wait for it, and in a test that transaction is usually the caller's own). A transaction must begin and end within one `exec` call; one left open is rolled back and the call throws.
 
 Throws `PGliteStartError`.
 
@@ -92,17 +111,25 @@ Throws `PGliteStartError`.
 class PGliteStartError extends Error {
 	readonly name: 'PGliteStartError'
 	readonly code: 'INVALID_DIRECTORY' | 'DATABASE_BUSY' | 'DATABASE_UNAVAILABLE'
+	readonly owner: PGliteOwner | undefined // with DATABASE_BUSY: the running holder, if recorded
 	readonly cause?: unknown // the underlying failure, when there is one
+}
+
+type PGliteOwner = {
+	readonly pid: number
+	readonly command: string // such as "payload-pglite next dev"
+	readonly startedAt: string // ISO 8601
+	readonly url: string // reaches the running database from this machine
 }
 ```
 
-| Code                   | Meaning                                             |
-| ---------------------- | --------------------------------------------------- |
-| `INVALID_DIRECTORY`    | `dataDir` is empty or blank                         |
-| `DATABASE_BUSY`        | Another process holds the directory's lock          |
-| `DATABASE_UNAVAILABLE` | The engine, socket or directory failed; see `cause` |
+| Code                   | Meaning                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `INVALID_DIRECTORY`    | `dataDir` is empty or blank                                                                    |
+| `DATABASE_BUSY`        | Another process holds the directory's lock; `owner` names it, and its `url` joins its database |
+| `DATABASE_UNAVAILABLE` | The engine, socket or directory failed; see `cause`                                            |
 
-Messages are safe to show to a developer; they contain no paths or driver output.
+Messages are safe to show to a developer; they contain no paths, URLs or driver output. A `DATABASE_BUSY` message names the holding process and its command.
 
 ## The `payload-pglite` command
 
@@ -117,12 +144,13 @@ payload-pglite --help | -h
 | `<command>`   | The program to run, found on `PATH`. Run directly, without a shell.                   |
 | `[arguments]` | Passed to the command untouched, including flags that look like this command's own.   |
 
-| Environment variable      | Read by the command | Set for your command | Meaning                                                        |
-| ------------------------- | ------------------- | -------------------- | -------------------------------------------------------------- |
-| `PAYLOAD_PGLITE_DATA_DIR` | ✅                  | passed through       | Data directory, relative to `--cwd`. Default `.cache/pglite`.  |
-| `NODE_ENV`                | ✅                  | passed through       | `production` makes the command refuse to run.                  |
-| `PAYLOAD_PGLITE_URL`      |                     | ✅                   | The database's URL. Pass it to `withPGlite` or `pglitePlugin`. |
-| `DATABASE_URL`            |                     | ✅ (overridden)      | The same URL, for tools that read the conventional name.       |
+| Environment variable      | Read by the command | Set for your command | Meaning                                                                                                                                           |
+| ------------------------- | ------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYLOAD_PGLITE`          | ✅                  | passed through       | `off` runs your command untouched, without PGlite, even in production.                                                                            |
+| `PAYLOAD_PGLITE_DATA_DIR` | ✅                  | passed through       | Data directory, relative to `--cwd`. Default `.cache/pglite`.                                                                                     |
+| `NODE_ENV`                | ✅                  | passed through       | `production` makes the command refuse to run, unless `PAYLOAD_PGLITE=off`.                                                                        |
+| `PAYLOAD_PGLITE_URL`      | ✅                  | ✅                   | The database's URL. Pass it to `withPGlite` or `pglitePlugin`. Already set (inside another `payload-pglite`): your command runs on that database. |
+| `DATABASE_URL`            |                     | ✅ (overridden)      | The same URL, for tools that read the conventional name.                                                                                          |
 
 | Exit code      | When                                                             |
 | -------------- | ---------------------------------------------------------------- |
@@ -132,4 +160,12 @@ payload-pglite --help | -h
 | 1              | Usage error, production, or the database couldn't start or close |
 | 0              | `--help`                                                         |
 
-SIGINT, SIGTERM and SIGHUP are forwarded to your command; ten seconds later, a command that hasn't exited is killed. The database closes after your command exits.
+Which database your command gets, in order:
+
+1. `PAYLOAD_PGLITE=off`: none; your command runs with the environment as it is.
+2. `NODE_ENV=production`: refused.
+3. `PAYLOAD_PGLITE_URL` already set: that one.
+4. The data directory already open in a running `payload-pglite` or `startPGlite`: that one, found through `<dataDir>/.payload-pglite.json`. The command prints which process it joined.
+5. Otherwise: a new one in the data directory, closed after your command exits.
+
+SIGINT, SIGTERM and SIGHUP are forwarded to your command; ten seconds later, a command that hasn't exited is killed. A database the command started closes after your command exits.

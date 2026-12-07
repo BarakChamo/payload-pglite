@@ -4,4 +4,10 @@
  */
 
 export { PGliteStartError, startPGlite } from '../server.js'
-export type { PGliteStartErrorCode, RunningPGlite, StartPGliteOptions } from '../server.js'
+export type {
+	PGliteOwner,
+	PGliteQueryResult,
+	PGliteStartErrorCode,
+	RunningPGlite,
+	StartPGliteOptions,
+} from '../server.js'

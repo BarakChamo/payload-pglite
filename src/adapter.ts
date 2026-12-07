@@ -9,6 +9,7 @@ import type { BaseDatabaseAdapter, DatabaseAdapterObj } from 'payload'
 import { resolveOptions } from './options.js'
 import type { PGliteOptions } from './options.js'
 import { drainPool, explainConnectionWaits, isLocalPool } from './pool.js'
+import { withFirstPushForced } from './push.js'
 
 /** @description The Postgres adapter internals this wrapper reads and sets, all optional by shape. */
 type PostgresInternals = {
@@ -67,7 +68,9 @@ function fitToPGlite<Db extends FittedAdapter>(
 			if (isLocalPool(previous) && previous !== fitted.pool) {
 				await drainPool(previous)
 			}
-			await connect?.call(fitted, connectOptions)
+			await withFirstPushForced(url, async () => {
+				await connect?.call(fitted, connectOptions)
+			})
 			const current = fitted.drizzle?.$client
 			if (isLocalPool(current)) {
 				explainConnectionWaits(current, connectionTimeoutMs)

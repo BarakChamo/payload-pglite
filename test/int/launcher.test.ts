@@ -39,6 +39,15 @@ const run = async (args: readonly string[], env: NodeJS.ProcessEnv): Promise<Out
 
 const reopen = async (dataDir: string) => startPGlite({ dataDir })
 
+const repository = fileURLToPath(new URL('../..', import.meta.url))
+
+/** @description A child that prints both URL variables as JSON. */
+const printURLs = [
+	process.execPath,
+	'-e',
+	'console.log(JSON.stringify({ database: process.env.DATABASE_URL ?? null, pglite: process.env.PAYLOAD_PGLITE_URL ?? null }))',
+]
+
 describe('payload-pglite launcher', () => {
 	test('gives the child the database URL under both names, keeps its exit code and releases the directory', async () => {
 		// Given: a short-lived child command and checkout-local state.
@@ -84,13 +93,13 @@ describe('payload-pglite launcher', () => {
 			const output: readonly unknown[] = await once(child.stdout, 'data')
 			const message = output[0]
 			expect(String(message).trim()).toBe('127.0.0.1')
-			// A second launcher on the same directory is refused while the first holds it
-			const busy = await run([process.execPath, '-e', 'process.exit(0)'], {
+			// A second launcher on the same directory joins the first one's database
+			const joined = await run([process.execPath, '-e', 'process.exit(0)'], {
 				NODE_ENV: 'development',
 				PAYLOAD_PGLITE_DATA_DIR: root,
 			})
-			expect(busy.code).toBe(1)
-			expect(busy.stderr).toContain('Another process')
+			expect(joined.code).toBe(0)
+			expect(joined.stderr).toContain('using the database already open in process')
 			// When: the launcher receives termination.
 			const exited = once(child, 'exit')
 			child.kill('SIGTERM')
@@ -118,6 +127,7 @@ describe('payload-pglite launcher', () => {
 			})
 			expect(outcome.code).toBe(1)
 			expect(outcome.stderr).toContain('NODE_ENV=production')
+			expect(outcome.stderr).toContain('PAYLOAD_PGLITE=off')
 			// Then: no embedded database was created.
 			await expect(access(dataDir)).rejects.toThrow('ENOENT')
 		} finally {
@@ -151,6 +161,81 @@ describe('payload-pglite launcher', () => {
 			const database = await reopen(join(root, '.cache', 'pglite'))
 			await database.close()
 		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
+
+	test('runs the command untouched with PAYLOAD_PGLITE=off, even in production', async () => {
+		// Given: a deployed environment with its own database
+		const root = await mkdtemp(join(tmpdir(), 'pglite-off-'))
+		try {
+			// When: the same script runs there with PGlite switched off
+			const outcome = await run(['--cwd', root, ...printURLs], {
+				NODE_ENV: 'production',
+				PAYLOAD_PGLITE: 'off',
+				DATABASE_URL: 'postgres://staging.example.com/app',
+			})
+			// Then: the child keeps its own database, and no PGlite state was created
+			expect(outcome.code).toBe(0)
+			expect(JSON.parse(outcome.stdout)).toStrictEqual({
+				database: 'postgres://staging.example.com/app',
+				pglite: null,
+			})
+			expect(outcome.stderr).toContain('PAYLOAD_PGLITE=off')
+			await expect(access(join(root, '.cache'))).rejects.toThrow('ENOENT')
+		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
+
+	test('reuses the database of an enclosing payload-pglite instead of starting another', async () => {
+		// Given: a command run inside another payload-pglite (a root script calling an app's script)
+		const root = await mkdtemp(join(tmpdir(), 'pglite-nested-'))
+		const outer = 'postgresql://postgres:postgres@127.0.0.1:5999/postgres?sslmode=disable'
+		try {
+			// When: the inner payload-pglite runs its command
+			const outcome = await run(['--cwd', root, ...printURLs], {
+				NODE_ENV: 'development',
+				PAYLOAD_PGLITE_URL: outer,
+				DATABASE_URL: 'postgres://elsewhere/app',
+			})
+			// Then: the child gets the outer database under both names, and nothing new started
+			expect(outcome.code).toBe(0)
+			expect(JSON.parse(outcome.stdout)).toStrictEqual({ database: outer, pglite: outer })
+			await expect(access(join(root, '.cache'))).rejects.toThrow('ENOENT')
+		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
+
+	test('joins a database another process has open, and both keep working', async () => {
+		// Given: a running database with data and a connected client, as a dev server has
+		const root = await mkdtemp(join(tmpdir(), 'pglite-join-'))
+		const running = await startPGlite({ dataDir: root })
+		const { Pool } = await import('pg')
+		const devServer = new Pool({ connectionString: running.url, max: 1 })
+		try {
+			await devServer.query('CREATE TABLE seeded (name text)')
+			// When: a seed script runs through the command on the same directory
+			const outcome = await run(
+				[
+					'--cwd',
+					repository,
+					process.execPath,
+					'-e',
+					"const { Client } = require('pg'); const c = new Client(process.env.DATABASE_URL); c.connect().then(() => c.query(\"INSERT INTO seeded VALUES ('from the seed') RETURNING name\")).then((r) => { console.log(r.rows[0].name); return c.end() })",
+				],
+				{ NODE_ENV: 'development', PAYLOAD_PGLITE_DATA_DIR: root, PATH: process.env['PATH'] },
+			)
+			// Then: the seed wrote to the running database, which the dev server still reads
+			expect(outcome.stderr).toContain(`process ${String(process.pid)}`)
+			expect(outcome.code).toBe(0)
+			expect(outcome.stdout.trim()).toBe('from the seed')
+			const rows = await devServer.query('SELECT name FROM seeded')
+			expect(rows.rows).toStrictEqual([{ name: 'from the seed' }])
+		} finally {
+			await devServer.end()
+			await running.close()
 			await rm(root, { recursive: true, force: true })
 		}
 	})

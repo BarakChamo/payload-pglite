@@ -38,8 +38,9 @@ Payload on Postgres usually means running a database server for development: Doc
 - **Nothing reaches production.** Without a PGlite URL the wrapper returns your adapter untouched. The entry your config imports has no PGlite code in it, so your deployment's bundle and runtime are exactly what they were.
 - **Nothing to install or run.** PGlite is Postgres compiled to WebAssembly, in-process. The `payload-pglite` command starts it, hands your dev server its URL, and shuts it down cleanly.
 - **One database per checkout.** Data lives in `.cache/pglite`, on a port the OS picks, behind a lock: git worktrees and parallel projects never collide.
-- **Tests on real Postgres.** `startPGlite()` gives each test file an in-memory database in under a second.
-- **Mistakes surface instead of hiding.** A nested Local API call that forgets `req` deadlocks against its own transaction. A production pool hides this until load; PGlite has one connection, so it fails at once, with an error that says how to fix it.
+- **Seed while you develop.** `payload-pglite tsx scripts/seed.ts` or `payload-pglite payload migrate` joins the running dev server's database. With `PAYLOAD_PGLITE=off`, the same script runs against staging untouched.
+- **Tests on real Postgres.** `startPGlite()` gives each test file an in-memory database in under a second, with `query` and `exec` to inspect or wipe it while Payload runs.
+- **Mistakes surface instead of hiding.** A nested Local API call that forgets `req` deadlocks against its own transaction. A production pool hides this until load; with PGlite, Payload's pool has one connection, so it fails at once, with an error that says how to fix it.
 
 ## Quick start
 
@@ -86,7 +87,8 @@ Prefer plugins? `plugins: [pglitePlugin({ url: process.env.PAYLOAD_PGLITE_URL })
 
 The `payload-pglite` command starts PGlite behind a loopback Postgres socket (`127.0.0.1`, a port the OS picks), then runs your command with `PAYLOAD_PGLITE_URL` and `DATABASE_URL` set to it. When it sees that URL, `withPGlite` points your adapter at it and fits it to PGlite:
 
-- **One connection.** The socket serves one connection at a time, so the pool is capped at one, and read replicas are switched off.
+- **One session, taken in turns.** PGlite runs one transaction at a time. Any number of clients can connect, and they take turns; Payload's pool is capped at one connection, and read replicas are switched off.
+- **A fresh schema for every new database.** The first connect to each database pushes the schema, even when the same process already pushed it to another.
 - **Clean reconnects.** On hot reload and on shutdown the old pool is drained, so the next one can connect straight away.
 - **Explained waits.** A call that waits longer than 30 s for the connection fails with `PGliteConnectionWaitError`, which names the usual cause.
 
@@ -99,6 +101,10 @@ payload-pglite [--cwd <directory>] <command> [arguments...]
 ```
 
 It runs any command: `next dev`, `payload migrate`, a seed script, `turbo dev`. It keeps the data in `PAYLOAD_PGLITE_DATA_DIR` (default `.cache/pglite`), forwards signals, exits with your command's exit code, and refuses `NODE_ENV=production`.
+
+- **With the dev server running**, a second `payload-pglite` (a seed, a migration, `psql`) joins its database instead of failing.
+- **Inside another `payload-pglite`**, it runs on the outer one's database.
+- **With `PAYLOAD_PGLITE=off`**, it runs your command untouched, so one `"seed": "payload-pglite tsx seed.ts"` works locally and on staging.
 
 → [Development](docs/development.md)
 
@@ -115,6 +121,7 @@ const payload = await getPayload({
 	}),
 })
 // ...
+await database.exec('TRUNCATE posts RESTART IDENTITY CASCADE') // SQL while Payload runs
 await payload.destroy()
 await database.close()
 ```
@@ -136,7 +143,7 @@ npx payload-pglite payload migrate
 
 - [**Shop**](examples/shop): an existing app with `withPGlite`. Orders take stock in the same transaction, a refused order changes nothing, and concurrent orders never oversell.
 - [**Vercel Postgres with the plugin**](examples/vercel-plugin): a docs site on `vercelPostgresAdapter` with `pglitePlugin`. Editors sign in, drafts stay private, and published pages are public.
-- [**Testing**](examples/testing): one in-memory database per Vitest file, real rollbacks, and how a forgotten `req` fails fast.
+- [**Testing**](examples/testing): one in-memory database per Vitest file, real rollbacks, a seed re-run after a wipe, and how a forgotten `req` fails fast.
 - [**Migrations**](examples/migrations): generate, apply and evolve migrations through the Payload CLI under `payload-pglite`, with `push: false`.
 
 Each example has its own README and tests that run in CI.

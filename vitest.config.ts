@@ -21,9 +21,6 @@ export default defineConfig({
 				test: {
 					name: 'int',
 					environment: 'node',
-					// Payload's Postgres adapters remember the last schema they pushed, process-wide, and skip a
-					// push that matches it: a second fresh database in the same file would get no tables.
-					env: { PAYLOAD_FORCE_DRIZZLE_PUSH: 'true' },
 					include: ['test/int/**/*.test.ts', 'examples/**/*.test.ts'],
 					// Booting Payload pushes its whole schema into a fresh PGlite; slow CI runners need minutes.
 					hookTimeout: 120_000,

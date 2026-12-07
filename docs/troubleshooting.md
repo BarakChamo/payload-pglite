@@ -26,13 +26,15 @@ The outer operation holds the only connection inside its transaction; the inner 
 
 **Fix.** Pass `req` to every Local API call made during another operation. The error's stack trace points at the call that waited.
 
-**Other causes.** A transaction you opened yourself (`payload.db.beginTransaction()`) and never committed or rolled back, or a second client (a `psql` session, a script with its own `pg` pool) holding the connection.
+**Other causes.** A transaction you opened yourself (`payload.db.beginTransaction()`) and never committed or rolled back, or another client (a `psql` session, a seed script) keeping a transaction open on the shared session.
 
 ## `PGliteStartError: DATABASE_BUSY`
 
-> Another process is using this PGlite directory. Stop it, or use another directory.
+> Process 4123 (payload-pglite next dev, started 2026-12-07T10:02:11.000Z) is using this PGlite directory. Stop it, or use another directory.
 
-Another `payload-pglite` (or `startPGlite({ dataDir })`) has the directory open: a dev server still running in another terminal, a stuck process, or a test run. Stop it, or use another directory with `PAYLOAD_PGLITE_DATA_DIR`.
+Another process has the directory open: a dev server in another terminal, a stuck process, or a test run. The message names it when it recorded itself (payload-pglite 0.2 or later); otherwise it starts with "Another process".
+
+The `payload-pglite` command doesn't fail here: it joins the running database and prints `using the database already open in process …`. `startPGlite({ dataDir })` in your own code does throw; the error's `owner.url` reaches the running database, if your script can use that instead.
 
 After a hard crash (`kill -9`, a power cut), the lock is considered stale after about ten seconds and the next start takes it over. Never delete the `.lock` folder of a process that is still running.
 
@@ -64,11 +66,25 @@ Payload before 3.94 checks document locks on a separate connection, which waits 
 
 ## `payload-pglite: refusing to run with NODE_ENV=production`
 
-The command is for development, tests and CI. Run production on Postgres, without the command.
+The command is for development, tests and CI. Run production on Postgres, without the command. If the same script runs locally and on a deployed environment, set `PAYLOAD_PGLITE=off` on the deployed one: the command then runs your script untouched. See [Development](development.md#one-script-local-and-deployed).
 
-## Tables are missing in a fresh test database
+## A seed run on its own wrote to the wrong database
 
-A second Payload with the same collections in one process skipped its schema push: Payload's adapters remember the last schema they pushed, process-wide. Set `PAYLOAD_FORCE_DRIZZLE_PUSH=true` in tests; see [Testing](testing.md#schema-push).
+The script ran without `payload-pglite`, so your config fell back to whatever `DATABASE_URL` it found: a SQLite file, a shared database. Start the script itself with `payload-pglite` (`"seed": "payload-pglite tsx scripts/seed.ts"`), and set `PAYLOAD_PGLITE=off` where it should use the real database. See [Development](development.md#one-script-local-and-deployed).
+
+## `relation "…" does not exist` in a fresh test database
+
+A second Payload with the same collections in one process skipped its schema push: Payload's adapters remember the last schema they pushed, process-wide. payload-pglite 0.2 and later force the push on the first connect to each new database; upgrade, or on 0.1 set `PAYLOAD_FORCE_DRIZZLE_PUSH=true` in tests. See [Testing](testing.md#schema-push).
+
+If the config sets `push: false`, the database gets its tables only from migrations: run `payload.db.migrate()` after Payload starts.
+
+## `Hook timed out in 10000ms`
+
+Starting PGlite and pushing Payload's schema took longer than Vitest's default hook timeout, usually because many test files boot at once. Raise `hookTimeout`; see [Testing](testing.md#many-test-files-in-parallel).
+
+## `read ECONNRESET` or `Too many connections` from a second client
+
+payload-pglite 0.1 served one connection at a time, so a `pg` client opened next to a running Payload was turned away. From 0.2 any number of clients connect and take turns; upgrade. In tests, `database.query` and `database.exec` run SQL without a connection at all; see [Testing](testing.md#sql-alongside-payload).
 
 ## `does not provide an export named 'MigrateDownArgs'`
 
@@ -77,8 +93,10 @@ A generated migration imports types as values and your `tsconfig.json` sets `ver
 ## The dev server hangs on start
 
 - Push is waiting for an answer to a data-loss prompt in the terminal: answer it, or delete the data directory.
-- A client other than the dev server holds the connection (an open `psql`, a seed script still running). Close it.
+- Another client holds the session inside a transaction (an open `psql` after `BEGIN`, a seed script in the middle of a long transaction). Commit, or stop it.
 
 ## Resetting the database
 
 Stop the command, delete the data directory (`.cache/pglite` by default) and start again. Push, or `payload migrate`, rebuilds the schema.
+
+To empty the tables but keep the schema, without stopping the dev server, truncate them through a client that joins it, such as `payload-pglite sh -c 'psql "$DATABASE_URL"'`; [Testing](testing.md#wiping-and-re-seeding) has a statement that truncates every table.
