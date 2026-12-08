@@ -25,6 +25,8 @@
 		"dev/app/(payload)/**",
 		"examples/*/src/payload-types.ts",
 		"AGENTS.md",
+		".github/copilot-instructions.md",
+		".vscode/**",
 		"lat.md/**"
 	]
 }

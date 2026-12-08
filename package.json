@@ -1,6 +1,6 @@
 {
 	"name": "payload-pglite",
-	"version": "0.2.2",
+	"version": "0.2.3",
 	"description": "Real PostgreSQL for Payload CMS development, tests and CI with nothing to install: an embedded PGlite behind a loopback socket, and a wrapper that fits Payload's own Postgres adapters to it (v3 and v4)",
 	"keywords": [
 		"database",
