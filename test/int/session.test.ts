@@ -5,6 +5,7 @@
  */
 
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -25,6 +26,22 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
 			setTimeout(resolve, ms, false)
 		}),
 	])
+}
+
+/** @description Sends a CancelRequest for `client`'s backend key, as psql does on Ctrl+C. */
+async function cancel(url: string, client: Client): Promise<void> {
+	const { processID, secretKey } = client as unknown as { processID: number; secretKey: number }
+	const request = Buffer.alloc(16)
+	request.writeInt32BE(16, 0)
+	request.writeInt32BE(80_877_102, 4)
+	request.writeInt32BE(processID, 8)
+	request.writeInt32BE(secretKey, 12)
+	const { hostname, port } = new URL(url)
+	const socket = connect(Number(port), hostname)
+	socket.end(request)
+	await new Promise((resolve) => {
+		socket.once('close', resolve)
+	})
 }
 
 describe('clients sharing one database', () => {
@@ -110,6 +127,33 @@ describe('clients sharing one database', () => {
 		// Then: the waiting client gets the session, and the write is gone
 		expect(waited).toBe(true)
 		await expect(read).resolves.toMatchObject({ rows: [{ count: 0 }] })
+	})
+
+	// @lat: [[tests#Engine#Cancels a request waiting for its turn]]
+	test('cancels a request waiting for its turn, as Ctrl+C in psql does, and keeps the client usable', async () => {
+		// Given: one client holding the session in a transaction, and another's queries waiting behind it
+		const holder = await connectClient()
+		const waiter = await connectClient()
+		const keys = [holder, waiter].map((client) => {
+			const { processID, secretKey } = client as unknown as { processID: number; secretKey: number }
+			return `${String(processID)}:${String(secretKey)}`
+		})
+		await holder.query('BEGIN')
+		for (const send of [
+			async () => waiter.query('SELECT $1::int AS n', [1]),
+			async () => waiter.query('SELECT 1 AS n'),
+		]) {
+			const waiting = send()
+			await expect(settlesWithin(waiting, 200)).resolves.toBe(false)
+			// When: the waiting client's query is cancelled
+			await cancel(database.url, waiter)
+			// Then: it fails as Postgres reports a cancelled statement, extended protocol or simple
+			await expect(waiting).rejects.toMatchObject({ code: '57014' })
+		}
+		// And: each client has its own key, the holder kept its transaction, and the waiter works after it
+		expect(new Set(keys).size).toBe(2)
+		await holder.query('COMMIT')
+		await expect(waiter.query('SELECT 2 AS n')).resolves.toMatchObject({ rows: [{ n: 2 }] })
 	})
 
 	test('answers an SSL request with a refusal instead of hanging', async () => {

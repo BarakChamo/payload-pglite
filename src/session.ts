@@ -6,73 +6,45 @@
  * up.
  */
 
+import { randomInt } from 'node:crypto'
 import { connect, createServer } from 'node:net'
 import type { Socket } from 'node:net'
 
 import { guarded } from './copy.js'
 import type { SessionGate } from './gate.js'
+import {
+	BATCH_MESSAGES,
+	cancelledReplies,
+	messageTypes,
+	REQUESTS,
+	scanMessages,
+} from './protocol.js'
 
 /** @description Startup codes that are not a startup message. */
 const SSL_REQUEST = 80_877_103
 const GSSENC_REQUEST = 80_877_104
 const CANCEL_REQUEST = 80_877_102
 
-/** @description Messages answered with a ReadyForQuery: Query, Sync and FunctionCall. */
-const REQUESTS: ReadonlySet<string> = new Set(['Q', 'S', 'F'])
-
-/** @description Extended-protocol messages that leave a batch open until the next Sync. */
-const BATCH_MESSAGES: ReadonlySet<string> = new Set(['P', 'B', 'D', 'E', 'C', 'H'])
-
-type MessageScanner = {
-	/** @description Feeds the next bytes of the stream. */
-	readonly push: (chunk: Buffer) => void
-	/** @description True between messages. */
-	readonly atBoundary: () => boolean
-}
-
-/**
- * @description Follows message boundaries in a typed protocol stream (a type byte, then a length that
- * counts itself) without copying bodies, and reports each message's type and first body byte, which
- * holds ReadyForQuery's transaction status.
- */
-export function scanMessages(
-	onMessage: (type: string, first: number | undefined) => void,
-): MessageScanner {
-	const header = Buffer.alloc(6)
-	let headerLength = 0
-	let remaining = 0
-	const push = (chunk: Buffer): void => {
-		let offset = 0
-		while (offset < chunk.length) {
-			if (remaining > 0) {
-				const skipped = Math.min(remaining, chunk.length - offset)
-				remaining -= skipped
-				offset += skipped
-			} else {
-				const wanted = headerLength < 5 ? 5 : 6
-				const taken = Math.min(wanted - headerLength, chunk.length - offset)
-				chunk.copy(header, headerLength, offset, offset + taken)
-				headerLength += taken
-				offset += taken
-				const bodyLength = headerLength < 5 ? 0 : header.readInt32BE(1) - 4
-				const complete = headerLength === 6 || (headerLength === 5 && bodyLength <= 0)
-				if (complete) {
-					headerLength = 0
-					remaining = Math.max(bodyLength - 1, 0)
-					onMessage(String.fromCodePoint(header[0] ?? 0), bodyLength > 0 ? header[5] : undefined)
-				}
-			}
-		}
-	}
-	return { push, atBoundary: () => headerLength === 0 && remaining === 0 }
-}
+/** @description Cancels a client's requests that are still waiting for their turn, by backend key. */
+type Cancellers = Map<string, () => void>
 
 /**
  * @description Joins one client to its own connection to the socket server, and holds the gate from
  * the client's first unsent byte until the client is idle again.
  */
-function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void {
+function proxySession(
+	client: Socket,
+	upstream: Socket,
+	gate: SessionGate,
+	cancellers: Cancellers,
+	processId: number,
+): void {
 	const turn = {}
+	// PGlite gives every connection the same backend key; this one tells the clients apart.
+	const secretKey = randomInt(2 ** 31)
+	const key = `${String(processId)}:${String(secretKey)}`
+	// Server bytes before the first ReadyForQuery, held until whole so BackendKeyData can be rewritten.
+	let reply: Buffer | undefined = Buffer.alloc(0)
 	const queued: Buffer[] = []
 	let startup: Buffer | undefined = Buffer.alloc(0)
 	let holding = false
@@ -102,6 +74,50 @@ function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void
 		if (holding && idle) {
 			holding = false
 			gate.release(turn)
+		}
+	}
+
+	// A running statement can't be cancelled: PGlite blocks the process while it runs. Requests still
+	// waiting for their turn can, as long as no extended-protocol batch is half sent.
+	cancellers.set(key, () => {
+		if (holding || !requesting || batchOpen || partial.length > 0 || startup !== undefined) {
+			return
+		}
+		const types = queued.splice(0).flatMap((chunk) => messageTypes(chunk))
+		requesting = false
+		gate.release(turn)
+		awaiting = 0
+		client.write(cancelledReplies(types))
+	})
+
+	/** @description Forwards the server's bytes, with this session's key in BackendKeyData. */
+	const toClient = (chunk: Buffer): void => {
+		if (reply === undefined) {
+			client.write(chunk)
+			return
+		}
+		const pending = Buffer.concat([reply, chunk])
+		let offset = 0
+		while (
+			reply !== undefined &&
+			pending.length - offset >= 5 &&
+			pending.length - offset >= 1 + pending.readInt32BE(offset + 1)
+		) {
+			const type = String.fromCodePoint(pending[offset] ?? 0)
+			if (type === 'K' && pending.readInt32BE(offset + 1) === 12) {
+				pending.writeInt32BE(processId, offset + 5)
+				pending.writeInt32BE(secretKey, offset + 9)
+			}
+			offset += 1 + pending.readInt32BE(offset + 1)
+			if (type === 'Z') {
+				reply = undefined
+			}
+		}
+		client.write(pending.subarray(0, offset))
+		if (reply === undefined) {
+			client.write(pending.subarray(offset))
+		} else {
+			reply = pending.subarray(offset)
 		}
 	}
 
@@ -165,6 +181,11 @@ function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void
 				client.write('N')
 				pending = pending.subarray(8)
 			} else if (code === CANCEL_REQUEST) {
+				if (pending.length < 16) {
+					break
+				}
+				// Postgres answers a cancel request with nothing and closes its connection.
+				cancellers.get(`${String(pending.readInt32BE(8))}:${String(pending.readInt32BE(12))}`)?.()
 				client.destroy()
 				return
 			} else if (pending.length < length) {
@@ -193,7 +214,7 @@ function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void
 		}
 	})
 	upstream.on('data', (chunk: Buffer) => {
-		client.write(chunk)
+		toClient(chunk)
 		received.push(chunk)
 		maybeRelease()
 	})
@@ -208,6 +229,7 @@ function proxySession(client: Socket, upstream: Socket, gate: SessionGate): void
 	})
 	// The socket server rolls back a transaction its client left open when the connection closes.
 	upstream.on('close', () => {
+		cancellers.delete(key)
 		closed = true
 		holding = false
 		client.destroy()
@@ -229,6 +251,8 @@ export async function startSessionProxy(
 	gate: SessionGate,
 ): Promise<SessionProxy> {
 	const sockets = new Set<Socket>()
+	const cancellers: Cancellers = new Map()
+	let processId = 0
 	const track = (socket: Socket): void => {
 		sockets.add(socket)
 		socket.once('close', () => {
@@ -239,7 +263,8 @@ export async function startSessionProxy(
 		const upstream = connect(upstreamAddress)
 		track(client)
 		track(upstream)
-		proxySession(client, upstream, gate)
+		processId += 1
+		proxySession(client, upstream, gate, cancellers, processId)
 	})
 	await new Promise<void>((resolve, reject) => {
 		server.once('error', reject)

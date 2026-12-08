@@ -103,6 +103,14 @@ A client destroyed inside a transaction leaves no writes, and the next client is
 
 Named prepared statements live in the one session, so a second client preparing the same name fails.
 
+### Recognises COPY FROM STDIN as Postgres reads it
+
+COPY FROM STDIN after strings, quoted names, dollar quotes or nested comments holding `;` or `--` is recognised, and the same words inside them or in a subquery are not.
+
+### Cancels a request waiting for its turn
+
+A cancel for a client queued behind another's transaction fails its query with 57014, over both protocols, and the client keeps working; each client has its own backend key.
+
 ### COPY FROM STDIN is refused and the database stays up
 
 Over the simple protocol, COPY FROM STDIN returns the refusal error and other clients keep working.
@@ -138,6 +146,10 @@ With `PAYLOAD_PGLITE=off`, the command runs its child without PGlite, even in pr
 ### Reuses an enclosing command's database
 
 A nested command with `PAYLOAD_PGLITE_URL` already set runs on that URL instead of starting another database.
+
+### Waits for a holder that is still starting
+
+A command finding the directory locked but no owner record waits, then joins the holder once it records itself, instead of exiting 1.
 
 ### Joins a database another process has open
 

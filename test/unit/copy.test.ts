@@ -13,6 +13,7 @@ function message(type: string, body: Buffer): Buffer {
 }
 
 describe('isCopyFromStdin', () => {
+	// @lat: [[tests#Engine#Recognises COPY FROM STDIN as Postgres reads it]]
 	test.each([
 		['plain', 'COPY item FROM STDIN'],
 		[
@@ -24,6 +25,15 @@ describe('isCopyFromStdin', () => {
 		['after a line comment', '-- load the fixtures\nCOPY item FROM STDIN'],
 		['after a block comment', '/* fixtures */ COPY item FROM STDIN'],
 		['across lines', 'COPY item\n  FROM\n  STDIN'],
+		['after a string holding --', "SELECT '--'; COPY item FROM STDIN"],
+		['after a string holding a quote and ;', "SELECT 'it''s; done'; COPY item FROM STDIN"],
+		[
+			'after an E-string with an escaped quote',
+			String.raw`SELECT E'it\'s; --'; COPY item FROM STDIN`,
+		],
+		['after a dollar-quoted body', "DO $$ BEGIN PERFORM ';--'; END $$; COPY item FROM STDIN"],
+		['after a nested block comment', '/* a /* b */ c */ COPY item FROM STDIN'],
+		['on a quoted table name holding ;', 'COPY "odd;name" FROM STDIN'],
 	])('should recognise %s', (_case, sql) => {
 		expect(isCopyFromStdin(sql)).toBe(true)
 	})
@@ -34,6 +44,11 @@ describe('isCopyFromStdin', () => {
 		['the words inside a string', "SELECT 'copy item from stdin' AS text"],
 		['a table named copy', 'SELECT * FROM copy'],
 		['a commented-out COPY', '-- COPY item FROM STDIN\nSELECT 1'],
+		['the words after a ; inside a string', "SELECT 'x; copy item from stdin'"],
+		['the words in a quoted identifier', 'SELECT 1 AS "a; copy item from stdin"'],
+		['the words in a dollar-quoted body', 'SELECT $q$; COPY item FROM STDIN$q$'],
+		['a subquery reading a table named stdin', 'COPY (SELECT * FROM stdin) TO STDOUT'],
+		['a $1 parameter', 'SELECT $1; SELECT 2'],
 	])('should not mistake %s for it', (_case, sql) => {
 		expect(isCopyFromStdin(sql)).toBe(false)
 	})

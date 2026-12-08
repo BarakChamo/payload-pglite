@@ -165,7 +165,7 @@ Which database your command gets, in order:
 1. `PAYLOAD_PGLITE=off`: none; your command runs with the environment as it is.
 2. `NODE_ENV=production`: refused.
 3. `PAYLOAD_PGLITE_URL` already set: that one.
-4. The data directory already open in a running `payload-pglite` or `startPGlite`: that one, found through `<dataDir>/.payload-pglite.json`. The command prints which process it joined.
+4. The data directory already open in a running `payload-pglite` or `startPGlite`: that one, found through `<dataDir>/.payload-pglite.json`. The command prints which process it joined. If that process is still starting and hasn't written the file yet, the command waits for it, up to 30 seconds.
 5. Otherwise: a new one in the data directory, closed after your command exits.
 
 SIGINT, SIGTERM and SIGHUP are forwarded to your command; ten seconds later, a command that hasn't exited is killed. A database the command started closes after your command exits.
