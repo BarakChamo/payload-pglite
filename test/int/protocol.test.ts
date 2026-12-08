@@ -130,6 +130,7 @@ describe('the session proxy', () => {
 			})
 		})
 
+		// @lat: [[tests#Engine#Session state is shared between clients]]
 		test('shares named prepared statements, so two clients cannot reuse one name', async () => {
 			// Given: two clients that each prepare a statement under the same name
 			const first = await connectClient()
@@ -183,6 +184,7 @@ describe.each(adapters.filter(({ form }) => form === 'wrapper'))(
 			await database.close()
 		})
 
+		// @lat: [[tests#Payload end to end#A long transaction elsewhere delays Payload without failing it]]
 		test('holds Payload’s queries until it commits, longer than connectionTimeoutMs, without failing them', async () => {
 			// Given: another client (a seed, psql) inside a transaction
 			const seed = new Client({ connectionString: database.url })

@@ -16,6 +16,7 @@ describe('withFirstPushForced', () => {
 		Reflect.deleteProperty(process.env, FORCE_PUSH)
 	})
 
+	// @lat: [[tests#Adapter fit#Forces the push once per database]]
 	test('should force the first connect to a database and not the next', async () => {
 		// Given: a database this process has not connected to
 		const seen: (string | undefined)[] = []
@@ -28,6 +29,7 @@ describe('withFirstPushForced', () => {
 		expect(process.env[FORCE_PUSH]).toBeUndefined()
 	})
 
+	// @lat: [[tests#Adapter fit#Restores the push setting after overlapping connects]]
 	test('should restore an existing setting, even when first connects overlap', async () => {
 		// Given: a setting of the caller's, and two new databases connecting at once
 		process.env[FORCE_PUSH] = 'false'
@@ -53,6 +55,7 @@ describe('withFirstPushForced', () => {
 		expect(process.env[FORCE_PUSH]).toBe('false')
 	})
 
+	// @lat: [[tests#Adapter fit#Retries the forced push after a failed connect]]
 	test('should try again after a failed connect', async () => {
 		// Given: a database whose first connect fails
 		const url = `postgresql://127.0.0.1:1/postgres?application_name=${crypto.randomUUID()}`

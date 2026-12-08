@@ -27,6 +27,7 @@ async function open(dataDir?: string) {
 }
 
 describe('startPGlite', () => {
+	// @lat: [[tests#Engine#Releases the lock when startup fails]]
 	test('releases directory ownership when engine initialization fails', async () => {
 		// Given: storage ownership succeeds but the provider cannot initialize its engine.
 		const root = await mkdtemp(join(tmpdir(), 'payload-pglite-failure-'))
@@ -117,6 +118,7 @@ describe('startPGlite', () => {
 		}
 	})
 
+	// @lat: [[tests#Engine#Refuses a second owner of a data directory]]
 	test('refuses a second owner of the same data directory', async () => {
 		// Given: an already running database in this checkout.
 		const root = await mkdtemp(join(tmpdir(), 'payload-pglite-lock-'))

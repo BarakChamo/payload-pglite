@@ -22,6 +22,7 @@ vi.mock('proper-lockfile', () => {
 })
 
 describe('payload-pglite root export', () => {
+	// @lat: [[tests#Production safety#Root entry never loads the engine]]
 	test('should expose the wrapper, the plugin and the wait error without loading the engine', async () => {
 		// Given: module factories that record any engine import
 		// When: the root export is loaded, as a Payload config does

@@ -47,6 +47,7 @@ describe('clients sharing one database', () => {
 		await database.close()
 	})
 
+	// @lat: [[tests#Engine#Keeps concurrent clients apart]]
 	test('keeps concurrent parameterized queries from different clients apart', async () => {
 		// Given: three pools, each a client of its own, as three processes would be
 		const pools = [0, 1, 2].map(() => new Pool({ connectionString: database.url, max: 1 }))
@@ -71,6 +72,7 @@ describe('clients sharing one database', () => {
 		)
 	})
 
+	// @lat: [[tests#Engine#A transaction holds the session until it ends]]
 	test('gives a transaction the session until it ends', async () => {
 		// Given: one client inside a transaction with an uncommitted row
 		const writer = await connectClient()
@@ -86,6 +88,7 @@ describe('clients sharing one database', () => {
 		await expect(read).resolves.toMatchObject({ rows: [{ count: 1 }] })
 	})
 
+	// @lat: [[tests#Engine#A client that dies mid-transaction is rolled back]]
 	test('rolls back a transaction whose client disappears, and serves the next client', async () => {
 		// Given: a client inside a transaction, and another waiting for the session to connect
 		const doomed = await connectClient()
@@ -142,6 +145,7 @@ describe('clients sharing one database', () => {
 		expect(rows).toStrictEqual([{ name: 'a' }, { name: 'b' }])
 	})
 
+	// @lat: [[tests#Engine#Rolls back a transaction exec leaves open]]
 	test('rolls back a transaction exec leaves open, and stays usable', async () => {
 		// When: statements open a transaction and do not close it
 		const leaked = database.exec("BEGIN; INSERT INTO item (name) VALUES ('leaked')")
@@ -197,6 +201,7 @@ describe('the owner record', () => {
 		await rm(root, { recursive: true, force: true })
 	})
 
+	// @lat: [[tests#Engine#Ignores a stale owner record]]
 	test('ignores a record left by a process that no longer runs', async () => {
 		// Given: a busy directory whose record names a dead process
 		const root = await mkdtemp(join(tmpdir(), 'payload-pglite-stale-owner-'))

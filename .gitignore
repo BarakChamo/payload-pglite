@@ -58,3 +58,9 @@ dev/payload-types.ts
 
 # Payload's generated types (the dev app's, and any a CLI run writes elsewhere)
 payload-types.ts
+.lat-build
+.claude
+.mcp.json
+.pi
+.opencode
+.codex
