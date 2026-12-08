@@ -12,6 +12,7 @@ import { withPGlite } from '../../src/adapter.js'
 import { fakeAdapter, initialise, URL } from './adapter-fakes.js'
 
 describe('withPGlite without a PGlite URL', () => {
+	// @lat: [[tests#Production safety#Passes the adapter through without a URL]]
 	test('should return the very same adapter, so a deployed config is untouched', () => {
 		// Given: a real Postgres adapter and no PGlite URL, as in a deployment
 		const adapter = postgresAdapter({
@@ -70,6 +71,7 @@ describe('withPGlite with a PGlite URL', () => {
 		)
 	})
 
+	// @lat: [[tests#Production safety#Keeps credentials out of option errors]]
 	test('should keep a credential-bearing URL out of the error message', () => {
 		// Given: a remote URL with a password in it
 		const { adapter } = fakeAdapter()
@@ -106,6 +108,7 @@ describe('withPGlite with a PGlite URL', () => {
 })
 
 describe('withPGlite initialisation', () => {
+	// @lat: [[tests#Adapter fit#Uses one connection and the wait timeout]]
 	test('should connect to the PGlite URL with one connection and the wait timeout, keeping other pool options', () => {
 		// Given: an adapter configured for a remote database, with its own pool options
 		const { adapter } = fakeAdapter()
@@ -134,6 +137,7 @@ describe('withPGlite initialisation', () => {
 		expect(db.readReplicaOptions).toBeUndefined()
 	})
 
+	// @lat: [[tests#Adapter fit#Refuses forceUseVercelPostgres]]
 	test('should refuse forceUseVercelPostgres, whose driver PGlite cannot serve', () => {
 		// Given: a Vercel adapter forced onto Neon's WebSocket driver
 		const { adapter } = fakeAdapter({ overrides: { forceUseVercelPostgres: true } })
@@ -143,6 +147,7 @@ describe('withPGlite initialisation', () => {
 		)
 	})
 
+	// @lat: [[tests#Adapter fit#Refuses Payload before 3.94]]
 	test('should refuse a Payload older than 3.94, which has no transaction-aware lock lookup', () => {
 		// Given: an adapter without findDocumentLocks, as before Payload 3.94
 		const { adapter } = fakeAdapter({ overrides: { findDocumentLocks: undefined } })

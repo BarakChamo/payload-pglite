@@ -9,6 +9,7 @@ import { withPGlite } from '../../src/adapter.js'
 import { fakeAdapter, initialise, URL } from './adapter-fakes.js'
 
 describe('withPGlite connection lifecycle', () => {
+	// @lat: [[tests#Adapter fit#Drains the previous pool before a reconnect]]
 	test('should drain the previous pool before an adapter that builds a new one per connect reconnects', async () => {
 		// Given: a Vercel-style adapter that has connected once
 		const { adapter, pools } = fakeAdapter()
@@ -35,6 +36,7 @@ describe('withPGlite connection lifecycle', () => {
 		expect(pools[0]?.ended).toBe(false)
 	})
 
+	// @lat: [[tests#Adapter fit#Destroy drains and forgets a kept pool]]
 	test('should drain the pool on destroy and forget a kept pool so the next connect opens a fresh one', async () => {
 		// Given: a db-postgres-style adapter that has connected
 		const { adapter, pools } = fakeAdapter({ keepsPool: true })

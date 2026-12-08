@@ -200,6 +200,7 @@ describe.each(adapters)('$name through the $form', ({ name, form, adapter }) => 
 		})
 	})
 
+	// @lat: [[tests#Payload end to end#Survives repeated hot reloads]]
 	test('should keep serving after repeated hot reloads replace the connection', async () => {
 		// Given: a running Payload and what it has stored
 		const before = await payload.count({ collection: 'posts' })
@@ -249,6 +250,7 @@ describe.each(adapters)('$name through the $form', ({ name, form, adapter }) => 
 		expect(reseeded.id).toBe(1)
 	})
 
+	// @lat: [[tests#Payload end to end#A forgotten req fails fast with an explanation]]
 	test('should fail a nested call that skips req with an error naming the cause', async () => {
 		// Given: a request whose transaction holds the only connection
 		const req = await openTransaction(payload)

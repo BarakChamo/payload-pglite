@@ -35,6 +35,7 @@ describe('COPY FROM STDIN, which PGlite cannot serve', () => {
 		await database.close()
 	})
 
+	// @lat: [[tests#Engine#COPY FROM STDIN is refused and the database stays up]]
 	test('is refused with an explanation over the simple protocol, and the database stays up', async () => {
 		// Given: a client that starts a COPY FROM STDIN, as psql's \copy or pg-copy-streams do
 		const wire = await wireClient(database.url)
@@ -93,6 +94,7 @@ describe('COPY FROM STDIN, which PGlite cannot serve', () => {
 		})
 	})
 
+	// @lat: [[tests#Engine#COPY FROM STDIN is refused in-process]]
 	test('is refused in-process, where it would block Node.js itself', async () => {
 		await expect(database.exec('COPY item FROM STDIN')).rejects.toThrow(
 			'COPY FROM STDIN is not supported',

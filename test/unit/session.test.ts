@@ -27,6 +27,7 @@ describe('scanMessages', () => {
 		['Z', 'I'.codePointAt(0)],
 	]
 
+	// @lat: [[tests#Engine#Scans protocol messages across chunk boundaries]]
 	test('should report every message with its first body byte, whole or byte by byte', () => {
 		// Given: the same stream delivered at once and one byte at a time
 		for (const chunks of [[stream], [...stream].map((byte) => Buffer.from([byte]))]) {
@@ -58,6 +59,7 @@ describe('scanMessages', () => {
 })
 
 describe('SessionGate', () => {
+	// @lat: [[tests#Engine#The gate hands turns over first come, first served]]
 	test('should hand the turn over first come, first served', async () => {
 		// Given: one holder and two waiting
 		const gate = new SessionGate()

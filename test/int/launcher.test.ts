@@ -77,6 +77,7 @@ describe('payload-pglite launcher', () => {
 		}
 	})
 
+	// @lat: [[tests#Command#Forwards termination and closes the database after]]
 	test('forwards termination and closes the database after the child exits', async () => {
 		// Given: a running child with a generated URL.
 		const root = await mkdtemp(join(tmpdir(), 'pglite-signal-'))
@@ -115,6 +116,7 @@ describe('payload-pglite launcher', () => {
 		}
 	})
 
+	// @lat: [[tests#Command#Refuses production]]
 	test('refuses production use before creating database state', async () => {
 		// Given: an accidental production invocation.
 		const root = await mkdtemp(join(tmpdir(), 'pglite-production-'))
@@ -165,6 +167,7 @@ describe('payload-pglite launcher', () => {
 		}
 	})
 
+	// @lat: [[tests#Command#Runs untouched when switched off]]
 	test('runs the command untouched with PAYLOAD_PGLITE=off, even in production', async () => {
 		// Given: a deployed environment with its own database
 		const root = await mkdtemp(join(tmpdir(), 'pglite-off-'))
@@ -188,6 +191,7 @@ describe('payload-pglite launcher', () => {
 		}
 	})
 
+	// @lat: [[tests#Command#Reuses an enclosing command's database]]
 	test('reuses the database of an enclosing payload-pglite instead of starting another', async () => {
 		// Given: a command run inside another payload-pglite (a root script calling an app's script)
 		const root = await mkdtemp(join(tmpdir(), 'pglite-nested-'))
@@ -208,6 +212,7 @@ describe('payload-pglite launcher', () => {
 		}
 	})
 
+	// @lat: [[tests#Command#Joins a database another process has open]]
 	test('joins a database another process has open, and both keep working', async () => {
 		// Given: a running database with data and a connected client, as a dev server has
 		const root = await mkdtemp(join(tmpdir(), 'pglite-join-'))

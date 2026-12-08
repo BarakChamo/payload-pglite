@@ -34,6 +34,7 @@ async function writeToFreshDatabase(form: Form, adapter: () => DatabaseAdapterOb
 }
 
 describe.each(adapters)('$name through the $form', ({ form, adapter }) => {
+	// @lat: [[tests#Payload end to end#Every fresh database gets its schema]]
 	test('should push the schema to every new database without PAYLOAD_FORCE_DRIZZLE_PUSH', async () => {
 		// Given: the setting is not used
 		expect(process.env['PAYLOAD_FORCE_DRIZZLE_PUSH']).toBeUndefined()

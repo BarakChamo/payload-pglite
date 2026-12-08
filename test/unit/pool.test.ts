@@ -76,6 +76,7 @@ describe('isLocalPool', () => {
 })
 
 describe('drainPool', () => {
+	// @lat: [[tests#Adapter fit#Waits for every socket when draining]]
 	test('should wait until every pooled socket is removed, not just for end to settle', async () => {
 		// Given: a pool holding one idle connection
 		const pool = instantPool(1000)
@@ -101,6 +102,7 @@ describe('drainPool', () => {
 })
 
 describe('explainConnectionWaits', () => {
+	// @lat: [[tests#Adapter fit#Explains a wait for the single connection]]
 	test('should explain a promise-style checkout that times out waiting for the single connection', async () => {
 		// Given: an instrumented one-connection pool whose connection is checked out
 		const pool = instantPool(30)
