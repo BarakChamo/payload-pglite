@@ -14,6 +14,7 @@ exclude = [
 	"dev/AGENTS.md",
 	# Owned by lat (its agent rules block and knowledge graph); `lat check` validates them.
 	"AGENTS.md",
+	".github/copilot-instructions.md",
 	"lat.md",
 ]
 

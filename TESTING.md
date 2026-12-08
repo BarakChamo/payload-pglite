@@ -15,15 +15,15 @@ No accounts, servers or Docker are needed: every suite runs on PGlite, in memory
 | `examples/*` (14)             | Each example's own tests: the shop's stock in one transaction, the Vercel docs site's auth and drafts, test isolation, a seed re-run after a wipe and the forgotten `req`, and migrations created, applied and evolved through the Payload CLI under `payload-pglite` with `push: false`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `test/e2e` (Playwright, 3)    | The dev app started through `payload-pglite`: seeded posts in the admin list, a post published in the admin with its audit entry, a draft saved in the admin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
-## Results (2026-12-07, release 0.2.1)
+## Results (2026-12-08, release 0.2.3)
 
 Payload 4 = 4.0.0-beta.12; Payload 3 = 3.94.2 (via `scripts/test-payload3.sh`). PGlite 0.5.16, pglite-socket 0.2.19, Node 26.
 
 |                                          | Payload 4 | Payload 3      |
 | ---------------------------------------- | --------- | -------------- |
 | format + lint + knip + typecheck + build | ✅        | ✅ (typecheck) |
-| unit                                     | ✅ 69/69  | ✅ 69/69       |
-| int (incl. examples)                     | ✅ 74/74  | ✅ 74/74       |
+| unit                                     | ✅ 80/80  | ✅ 80/80       |
+| int (incl. examples)                     | ✅ 76/76  | ✅ 76/76       |
 | e2e                                      | ✅ 3/3    | ✅ 3/3         |
 
 ## Notes
