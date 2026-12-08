@@ -2,6 +2,7 @@
 lat:
   require-code-mention: true
 ---
+
 # Tests
 
 Key test specifications: the behaviors whose failure would break production safety, data isolation, or the one-session model. Each leaf is tied to its test by an `@lat:` comment.
