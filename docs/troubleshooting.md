@@ -92,7 +92,7 @@ A client, or `query`/`exec`, sent `COPY … FROM STDIN`: `psql`'s `\copy … fro
 
 ## The dev server waits while a seed or `psql` runs
 
-Another client is inside a transaction, and PGlite runs one at a time: the dev server's queries wait until it commits or rolls back. `connectionTimeoutMs` doesn't fail them, because the dev server already has its connection. Keep seed transactions short, and end transactions you open in `psql`.
+Another client is inside a transaction, and PGlite runs one at a time: the dev server's queries wait until it commits or rolls back. `connectionTimeoutMs` doesn't fail them, because the dev server already has its connection. Keep seed transactions short, and end transactions you open in `psql`. A `psql` query stuck waiting behind such a transaction can be cancelled with Ctrl+C.
 
 ## A `NOTIFY` from a script never reaches the dev server's `LISTEN`
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **`COPY … FROM STDIN` behind a quote can no longer stop the database.** Recognising the statement ignored strings and quoted names, so `SELECT '--'; COPY t FROM STDIN` or `COPY "a;b" FROM STDIN` reached PGlite and stopped it for every client. Strings (including `E'…'` and dollar-quoted bodies), quoted identifiers, nested comments and parenthesised subqueries are now read as Postgres reads them: those statements are refused, and a string or subquery that only mentions `COPY … FROM stdin` is no longer refused.
+- **A command started alongside the dev server joins it instead of failing.** A process takes the data directory's lock before its database is up, and records itself only once it is. A second `payload-pglite` in that window failed with `DATABASE_BUSY`; it now waits for the holder to record itself (up to 30 s) and joins it, as when two apps start together under Turborepo.
+- **Ctrl+C in `psql` cancels a query waiting for its turn.** Every client used to get the same backend key, and cancel requests were dropped, so a query queued behind another client's transaction couldn't be cancelled. Each client now gets its own key, and cancelling a waiting query fails it with Postgres's own `canceling statement due to user request` (57014), leaving the client connected. A statement already running can't be cancelled: PGlite blocks the process while it runs.
+
 ## 0.2.2 (2026-12-07)
 
 Documentation only; no code changes.

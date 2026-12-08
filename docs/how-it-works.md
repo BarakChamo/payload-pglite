@@ -36,15 +36,17 @@ Payload's adapters use none of these.
 
 How long a turn can last: a transaction holds the session until it ends, however long that is. Every other client waits for it, the dev server included, and `connectionTimeoutMs` doesn't apply, because the waiting client already has its connection; only the session is busy. A `BEGIN` left open in `psql` makes the dev server wait until it is committed or rolled back.
 
+Cancelling a query (Ctrl+C in `psql`) works while the query is still waiting for its turn: it fails with `canceling statement due to user request`, and the client stays connected. Each client gets its own backend key, so a cancel reaches only the connection it names. A statement that is already running can't be cancelled, because PGlite blocks the whole process while it runs.
+
 ## COPY FROM STDIN is refused
 
-PGlite can't receive COPY data over a connection. Its backend tries to read the rows before the client has sent them, fails with `protocol synchronization was lost`, and stops answering every client; in-process, it blocks Node.js itself. So `COPY … FROM STDIN` never reaches PGlite. The session proxy recognises it in a simple query or a Parse message and sends PGlite a statement that fails with an explanation instead, so the client gets an ordinary error and the database keeps serving everyone. `query` and `exec` refuse it before running anything. Load rows with `INSERT` (multi-row `VALUES` is fast). `COPY … TO STDOUT` works.
+PGlite can't receive COPY data over a connection. Its backend tries to read the rows before the client has sent them, fails with `protocol synchronization was lost`, and stops answering every client; in-process, it blocks Node.js itself. So `COPY … FROM STDIN` never reaches PGlite. The session proxy recognises it in a simple query or a Parse message, reading strings, quoted names, dollar quotes and comments as Postgres does, and sends PGlite a statement that fails with an explanation instead, so the client gets an ordinary error and the database keeps serving everyone. `query` and `exec` refuse it before running anything. Load rows with `INSERT` (multi-row `VALUES` is fast). `COPY … TO STDOUT` works.
 
 The wrapper still sets Payload's pool to one connection. A second pooled connection would only wait for the first: the session is serialized either way, and a nested call that forgot `req` would wait silently instead of failing with an explanation. Read replicas are switched off for the same reason: each opens another pool.
 
 ## Finding a running database
 
-A persistent database writes `.payload-pglite.json` into its data directory: the process id, its command line, when it started and its URL. A second `payload-pglite` on the same directory can't take the lock; it reads the record, checks that the process is alive, and runs its command on that URL instead. The record is removed on close; a record left by a crash names a dead process and is ignored.
+A persistent database writes `.payload-pglite.json` into its data directory: the process id, its command line, when it started and its URL. A second `payload-pglite` on the same directory can't take the lock; it reads the record, checks that the process is alive, and runs its command on that URL instead. A process takes the lock before its database is up and writes the record once it is, so a command that finds the lock but no record yet waits for it, up to 30 seconds. The record is removed on close; a record left by a crash names a dead process and is ignored.
 
 ## Schema push on a new database
 

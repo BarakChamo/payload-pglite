@@ -5,13 +5,16 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { access, mkdtemp, rm } from 'node:fs/promises'
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
+import lockfile from 'proper-lockfile'
 import { describe, expect, test } from 'vitest'
 
+import { OWNER_FILE, ownerRecord } from '../../src/owner.js'
 import { startPGlite } from '../../src/server.js'
 
 const bin = fileURLToPath(new URL('../../src/bin.ts', import.meta.url))
@@ -208,6 +211,32 @@ describe('payload-pglite launcher', () => {
 			expect(JSON.parse(outcome.stdout)).toStrictEqual({ database: outer, pglite: outer })
 			await expect(access(join(root, '.cache'))).rejects.toThrow('ENOENT')
 		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
+
+	// @lat: [[tests#Command#Waits for a holder that is still starting]]
+	test('waits for a holder that has the lock but has not recorded itself yet, then joins it', async () => {
+		// Given: a directory locked by a process still starting: no owner record yet
+		const root = await mkdtemp(join(tmpdir(), 'pglite-starting-'))
+		const running = await startPGlite()
+		const release = await lockfile.lock(root, { retries: 0 })
+		try {
+			// When: a command starts on it, and the holder records itself a second later
+			const outcome = run(['--cwd', root, ...printURLs], {
+				NODE_ENV: 'development',
+				PAYLOAD_PGLITE_DATA_DIR: root,
+			})
+			await delay(1000)
+			await writeFile(join(root, OWNER_FILE), ownerRecord(running.url))
+			const { code, stdout, stderr } = await outcome
+			// Then: it waited instead of failing, and runs on the holder's database
+			expect(stderr).toContain('waiting for it')
+			expect(code).toBe(0)
+			expect(JSON.parse(stdout)).toStrictEqual({ database: running.url, pglite: running.url })
+		} finally {
+			await release()
+			await running.close()
 			await rm(root, { recursive: true, force: true })
 		}
 	})

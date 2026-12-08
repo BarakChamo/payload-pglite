@@ -22,15 +22,23 @@ PGlite is a single-session engine, and the socket server hands every connection'
 
 [[src/session.ts#proxySession]] tracks idleness from the protocol itself:
 
-- Each Query, Sync or FunctionCall ([[src/session.ts#REQUESTS]]) expects one ReadyForQuery back; the startup message counts as one request.
-- Parse, Bind, Describe, Execute, Close or Flush ([[src/session.ts#BATCH_MESSAGES]]) leave an extended-protocol batch open until the next Sync.
+- Each Query, Sync or FunctionCall ([[src/protocol.ts#REQUESTS]]) expects one ReadyForQuery back; the startup message counts as one request.
+- Parse, Bind, Describe, Execute, Close or Flush ([[src/protocol.ts#BATCH_MESSAGES]]) leave an extended-protocol batch open until the next Sync.
 - The last ReadyForQuery's status byte must be `I` (no open transaction).
 
 A client takes the gate with its first complete message and keeps it until all three conditions hold and nothing is queued or partially received. So a transaction holds the session until it ends, however long that is ([[tests#Engine#A transaction holds the session until it ends]]).
 
-[[src/session.ts#scanMessages]] follows message boundaries without copying bodies, reading just the type and first body byte, across arbitrary chunk splits ([[tests#Engine#Scans protocol messages across chunk boundaries]]). Client messages are forwarded only whole, so each passes [[engine#COPY FROM STDIN refusal]] first.
+[[src/protocol.ts#scanMessages]] follows message boundaries without copying bodies, reading just the type and first body byte, across arbitrary chunk splits ([[tests#Engine#Scans protocol messages across chunk boundaries]]). Client messages are forwarded only whole, so each passes [[engine#COPY FROM STDIN refusal]] first.
 
-Before startup, SSL and GSS encryption requests are answered `N` (refused) rather than hanging; a cancel request closes the connection, since cancellation is not supported. When a client disconnects inside a transaction, the socket server rolls it back and the gate is released ([[tests#Engine#A client that dies mid-transaction is rolled back]]).
+Before startup, SSL and GSS encryption requests are answered `N` (refused) rather than hanging. When a client disconnects inside a transaction, the socket server rolls it back and the gate is released ([[tests#Engine#A client that dies mid-transaction is rolled back]]).
+
+### Cancelling
+
+A cancel request (Ctrl+C in `psql`) fails a client's requests that are still waiting for their turn; a statement already running cannot be cancelled.
+
+Verified by measurement: PGlite blocks the Node.js event loop while a statement runs, so nothing in-process can interrupt it. PGlite also gives every connection the same BackendKeyData, so [[src/session.ts#proxySession]] rewrites it during startup with a per-client process id and random secret, and registers that key with the proxy.
+
+A cancel naming a client that is queued at the gate, with no extended-protocol batch half sent, drops its queued messages, leaves the gate's queue, and answers them as Postgres answers cancelled statements: [[src/protocol.ts#cancelledReplies]] sends SQLSTATE 57014 per simple query and per batch, and a ReadyForQuery per request. The client stays connected ([[tests#Engine#Cancels a request waiting for its turn]]). Any other cancel is ignored, and the cancel connection is closed without a reply, as in Postgres.
 
 ### What clients share
 
@@ -56,11 +64,11 @@ They exist so tests can inspect, wipe or prepare tables while Payload keeps runn
 
 `COPY … FROM STDIN` is refused before it reaches PGlite, because trying it stops the database for every client.
 
-PGlite's backend tries to read COPY rows before the client has sent them, fails with `protocol synchronization was lost` and stops answering; in-process it blocks Node.js itself. [[src/copy.ts#isCopyFromStdin]] detects the statement after stripping comments. On the wire, [[src/copy.ts#guarded]] replaces a Query or Parse carrying it with a `DO` block that raises [[src/copy.ts#COPY_FROM_STDIN_REFUSED]] as `feature_not_supported`, so the client gets an ordinary error in protocol order and the session stays up. A Parse keeps its statement name so later Bind/Execute messages still match ([[tests#Engine#COPY FROM STDIN is refused and the database stays up]]). In-process, `query` and `exec` throw before running anything ([[tests#Engine#COPY FROM STDIN is refused in-process]]).
+PGlite's backend tries to read COPY rows before the client has sent them, fails with `protocol synchronization was lost` and stops answering; in-process it blocks Node.js itself. [[src/copy.ts#isCopyFromStdin]] splits the SQL into top-level statements the way Postgres reads it ([[src/copy.ts#topLevelStatements]]): strings including `E'…'`, quoted identifiers, dollar-quoted bodies, nested block comments and parenthesised groups are skipped, so a `;` or `--` inside them is not structure and a subquery reading a table named `stdin` is not a COPY ([[tests#Engine#Recognises COPY FROM STDIN as Postgres reads it]]). On the wire, [[src/copy.ts#guarded]] replaces a Query or Parse carrying it with a `DO` block that raises [[src/copy.ts#COPY_FROM_STDIN_REFUSED]] as `feature_not_supported`, so the client gets an ordinary error in protocol order and the session stays up. A Parse keeps its statement name so later Bind/Execute messages still match ([[tests#Engine#COPY FROM STDIN is refused and the database stays up]]). In-process, `query` and `exec` throw before running anything ([[tests#Engine#COPY FROM STDIN is refused in-process]]).
 
 `COPY … TO STDOUT` is not affected and works.
 
-The detection is a regex, so the refusal covers statements that look like COPY FROM STDIN at a statement start; unusual forms (for example inside a function body) are not analysed.
+A COPY inside a `DO` or function body is skipped with the body; that is safe, because PGlite itself rejects it (`cannot COPY to/from client in PL/pgSQL`) and keeps serving.
 
 ## Directory ownership
 

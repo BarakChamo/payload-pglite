@@ -23,6 +23,8 @@
 		"skills-lock.json",
 		"dev/payload-types.ts",
 		"dev/app/(payload)/**",
-		"examples/*/src/payload-types.ts"
+		"examples/*/src/payload-types.ts",
+		"AGENTS.md",
+		"lat.md/**"
 	]
 }

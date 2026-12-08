@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { SessionGate } from '../../src/gate.js'
-import { scanMessages } from '../../src/session.js'
+import { scanMessages } from '../../src/protocol.js'
 
 /** @description A typed protocol message: type byte, length (counting itself), body. */
 function message(type: string, body: Buffer = Buffer.alloc(0)): Buffer {
