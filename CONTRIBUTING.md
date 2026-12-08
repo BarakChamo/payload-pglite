@@ -49,6 +49,7 @@ Lint findings are fixed, not suppressed. A rule that doesn't fit this codebase i
 
 - Add or update tests with every change. [TESTING.md](TESTING.md) describes the suites.
 - Keep the docs in step: the [README](README.md) for anything user-facing, `docs/` for details, and the [CHANGELOG](CHANGELOG.md).
+- Pull requests from branches in this repository merge themselves (squash) once every CI check passes; open one as a draft to hold it. Pull requests from forks are merged by a maintainer.
 
 Releases are tagged from `main`; see [RELEASING.md](RELEASING.md).
 
