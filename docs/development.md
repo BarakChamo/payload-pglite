@@ -19,7 +19,7 @@ payload-pglite --help
 }
 ```
 
-Any command works: a Next.js dev server, the Payload CLI, a seed script, a Turborepo pipeline, a shell. The command gets two environment variables, both set to the database's loopback URL:
+Any command works, including a Turborepo pipeline or a shell. It gets two environment variables, both set to the database's loopback URL:
 
 - `PAYLOAD_PGLITE_URL`: what you pass to `withPGlite` or `pglitePlugin`. Only development sets it.
 - `DATABASE_URL`: overridden too, for tools that read the conventional name directly (a seed script with its own `pg` client, a migration tool, `psql $DATABASE_URL`). Any `DATABASE_URL` in your `.env` is ignored while the command runs.
@@ -38,11 +38,11 @@ The database lives in `.cache/pglite`, relative to the working directory, and su
 
 `PAYLOAD_PGLITE_DATA_DIR` is resolved against `--cwd` (or the current directory). Absolute paths work too.
 
-While the command runs, the directory is locked (a `.lock` folder beside it), and `.payload-pglite.json` inside it names the process and its URL. A second `payload-pglite` on the same directory never opens the files a second time: it joins the running database instead (see below). Two directories never interfere, which is what makes worktrees safe.
+While the command runs, the directory is locked (a `.lock` folder beside it), and `.payload-pglite.json` inside it names the process and its URL. A second `payload-pglite` on the same directory never opens the files a second time: it joins the running database instead (see below). Separate directories never interfere, so worktrees are safe.
 
 ## Seeds and migrations while the dev server runs
 
-Run them as usual; there's no need to stop the dev server:
+Leave the dev server running and run them as usual:
 
 ```bash
 npm run dev                                  # payload-pglite next dev, in one terminal
@@ -72,13 +72,13 @@ A seed script or migration that runs both on your machine and against a deployed
 - **Inside another `payload-pglite`**: when `PAYLOAD_PGLITE_URL` is already set, the inner command runs on that database instead of starting another. A root script such as `payload-pglite turbo run seed` can call app scripts that start with `payload-pglite` too.
 - **Run directly**, without a wrapper around it, the script still gets PGlite, never a fallback database.
 
-`NODE_ENV=production` without `PAYLOAD_PGLITE=off` is still refused, so a deployed environment that forgets the setting fails loudly instead of seeding a throwaway database.
+`NODE_ENV=production` without `PAYLOAD_PGLITE=off` is still refused, so if you forget the setting on a deployed environment, the script fails instead of seeding a throwaway database.
 
 The command doesn't decide from `DATABASE_URL`: tools such as `bun run` load `.env` into the environment, so a local `.env` pointing at a shared database would otherwise send local seeds there.
 
 ## Ports and worktrees
 
-The socket binds `127.0.0.1` on a port the operating system picks, so nothing is configured and nothing collides:
+The socket binds `127.0.0.1` on a port the operating system picks, so there is nothing to configure:
 
 - Two projects, two worktrees of one project, or a dev server next to a test run each get their own database and port.
 - Each git worktree keeps its own `.cache/pglite`, so branches with different schemas never share a database. Removing the worktree removes its data.
@@ -106,9 +106,9 @@ Every process the command starts inherits the URL, so a Turborepo or Nx pipeline
 
 ## One session
 
-PGlite is a single-session engine. Any number of clients can connect, and they take turns on the session one transaction at a time; `withPGlite` holds Payload's own pool to one connection. Development serializes work that production would run in parallel. For a dev server this is not noticeable; for a load test, use a real Postgres.
+PGlite is a single-session engine. Any number of clients can connect, and they take turns on the session one transaction at a time; `withPGlite` holds Payload's own pool to one connection. Work that production would run in parallel runs one piece at a time. You won't notice it on a dev server, but use a real Postgres for load tests.
 
-The single connection has one benefit: it catches a real bug that a production pool hides. A nested Local API call inside a hook that doesn't pass `req` can't join the transaction that holds the connection, so it waits for itself. In production that call quietly takes another pooled connection and runs outside the transaction, where it can read data the transaction hasn't committed yet as missing, or wait on rows the transaction has locked; here it fails after `connectionTimeoutMs` with `PGliteConnectionWaitError`. Pass `req` to every Local API call inside a hook. See [Troubleshooting](troubleshooting.md#pgliteconnectionwaiterror).
+The single connection does catch a bug that a production pool hides. A nested Local API call inside a hook that doesn't pass `req` can't join the transaction that holds the connection, so it waits for its own caller. Here it fails after `connectionTimeoutMs` with `PGliteConnectionWaitError`. In production the call takes another pooled connection and runs outside the transaction, where it can't see the transaction's uncommitted data and may wait on rows the transaction has locked. Pass `req` to every Local API call inside a hook. See [Troubleshooting](troubleshooting.md#pgliteconnectionwaiterror).
 
 ## Production
 

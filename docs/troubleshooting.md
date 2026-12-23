@@ -44,9 +44,9 @@ After a hard crash (`kill -9`, a power cut), the lock is considered stale after 
 
 The engine or socket failed to start; the underlying error is the `cause`. Common reasons:
 
-- `@electric-sql/pglite` or `@electric-sql/pglite-socket` isn't installed. Install both as dev dependencies.
+- `@electric-sql/pglite` or `@electric-sql/pglite-socket` isn't installed. Install both as dev dependencies: `npm install --save-dev @electric-sql/pglite@0.5 @electric-sql/pglite-socket@0.2`.
 - The data directory path is a file, or not writable.
-- The data was written by an incompatible PGlite version. PGlite's on-disk format follows Postgres major versions; after a PGlite upgrade that changes it, delete the directory and let push or migrations rebuild it.
+- The data was written by an incompatible PGlite version (0.6, which payload-pglite doesn't support, moved to Postgres 19). PGlite's on-disk format follows Postgres major versions; after a PGlite upgrade that changes it, delete the directory and let push or migrations rebuild it.
 
 ## `TypeError: withPGlite: expected a Payload Postgres adapter …`
 

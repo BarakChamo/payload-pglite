@@ -1,6 +1,6 @@
 # Migrations through the Payload CLI
 
-Generate, apply and evolve Payload migrations against PGlite, exactly as you will run them in production. The config sets `push: false`, so the schema changes only through migration files.
+Generate, apply and evolve Payload migrations against PGlite before you run them in production. The config sets `push: false`, so the schema changes only through migration files.
 
 | File                                             | What it shows                                                            |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -27,7 +27,7 @@ payload-pglite payload migrate:create check --skip-empty
 
 Commit `src/migrations/`. In production, run `payload migrate` in your deploy step, or set the adapter's `prodMigrations`.
 
-## What the tests prove
+## What the tests cover
 
 The test copies this example into a scratch folder and runs each step above as a developer would: the Payload CLI under the `payload-pglite` command, with `PAYLOAD_CONFIG_PATH=src/payload.config.ts`.
 

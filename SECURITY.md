@@ -6,7 +6,7 @@ Fixes go into the latest release. payload-pglite is pre-1.0, so upgrade to the n
 
 | Version        | Supported |
 | -------------- | --------- |
-| latest `0.1.x` | ✅        |
+| latest `0.2.x` | ✅        |
 | older          | ❌        |
 
 ## Reporting a vulnerability
@@ -23,7 +23,7 @@ You'll get an acknowledgement within a few days. Once a fix is released, the adv
 
 ## What counts
 
-payload-pglite is for development, tests and CI. The most serious issues are ones where it reaches beyond that:
+payload-pglite is for development, tests and CI. The most serious issues are those where it affects a deployed app, exposes the database or its credentials, or corrupts data:
 
 - the wrapper or plugin changing a deployed adapter when no PGlite URL is set;
 - the root entry loading PGlite, the socket server or the lock library into a deployed app;

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.4 (2026-12-23)
+
+Documentation only; no code changes.
+
+### Docs
+
+- The install command pins `@electric-sql/pglite` to 0.5 and `@electric-sql/pglite-socket` to 0.2. Without the ranges, npm warned about peer dependencies and Bun installed PGlite 0.6, which isn't supported.
+- The compatibility table gives exact Node versions, and says that Payload 4 doesn't run on Node 22.
+- The README notes that Payload 4's Local API enforces access control by default.
+- The security policy lists `0.2.x` as the supported version, and the docs are edited throughout for clarity.
+
 ## 0.2.3 (2026-12-08)
 
 ### Fixes
