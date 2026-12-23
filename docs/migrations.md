@@ -1,16 +1,16 @@
 # Migrations
 
-Payload's Postgres adapters keep the database schema in step with your config in one of two ways, and both work on PGlite exactly as they do on Postgres, because it is the same adapter running the same SQL.
+Payload's Postgres adapters keep the database schema in step with your config in one of two ways. Both work on PGlite as they do on any Postgres, because the same adapter runs the same SQL.
 
 ## Push (the default in development)
 
-With `push` left on, the adapter compares your config to the database on start and applies the difference. Edit a collection, save, and the dev server's next reload updates the PGlite schema. This is the fastest loop while a schema is in flux. It is what `payload-pglite next dev` does out of the box.
+With `push` left on, the adapter compares your config to the database on start and applies the difference. Edit a collection, save, and the dev server's next reload updates the PGlite schema. It suits a schema that is still changing, and `payload-pglite next dev` does it by default.
 
 Push may prompt before a change that loses data (dropping a column, say). Answer in the terminal, or delete the data directory to start from scratch.
 
 ## Migration files
 
-Production databases change through migrations: files generated from your config, reviewed, committed and run on deploy. Generate and test them against PGlite, the same engine production runs:
+Production databases change through migrations: files generated from your config, reviewed, committed and run on deploy. Generate and test them against PGlite:
 
 ```bash
 npx payload-pglite payload migrate:create add-summary   # writes src/migrations/<timestamp>_add_summary.ts

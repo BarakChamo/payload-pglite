@@ -1,6 +1,6 @@
 # Adapters
 
-payload-pglite doesn't replace your database adapter. It fits Payload's own Postgres adapter to PGlite when, and only when, you give it a PGlite URL. The config you deploy is the config you develop with.
+payload-pglite doesn't replace your database adapter. It fits Payload's own Postgres adapter to PGlite, and only when you give it a PGlite URL, so you develop and deploy with the same config.
 
 ## Supported adapters
 
@@ -28,7 +28,7 @@ export default buildConfig({
 
 `withPGlite(adapter, options)` returns:
 
-- **without `url`:** `adapter` itself, the very same object. Payload runs your adapter as shipped.
+- **without `url`:** `adapter` itself, the same object. Payload runs it as you configured it.
 - **with `url`:** a copy of `adapter` whose `init` fits the initialised adapter to PGlite (see [What changes](#what-changes)).
 
 ## The plugin: `pglitePlugin`
@@ -43,7 +43,7 @@ export default buildConfig({
 })
 ```
 
-The plugin applies `withPGlite` to `config.db` with the same options. Use whichever reads better in your config: the result is identical.
+The plugin applies `withPGlite` to `config.db` with the same options. Use whichever reads better in your config.
 
 - It runs first (`order: -100`), so plugins that read or wrap `config.db` see the fitted adapter.
 - Its slug is `PGLITE_PLUGIN_SLUG` (`'payload-pglite'`), for plugins that look each other up in `config.plugins`.
@@ -88,10 +88,10 @@ Everything else (schema, `push`, migrations, `migrationDir`, `schemaName`, exten
 | `forceUseVercelPostgres: true` with a `url`  | When Payload starts                                | `Error: withPGlite: forceUseVercelPostgres sends queries through Neon’s WebSocket driver …` |
 | Payload before 3.94 with a `url`             | When Payload starts                                | `TypeError: withPGlite: this Payload version reads document locks outside …`                |
 
-None of these can happen in a deployment, because a deployment has no `url`.
+A deployment has no `url`, so it can't hit any of these.
 
 ## Production
 
-The root entry, `payload-pglite`, contains the wrapper, the plugin and the error class: a few kilobytes, no dependencies, and no PGlite code. A test proves that importing it loads neither PGlite, its socket server nor the directory lock. Without a `url` it returns your adapter or config unchanged, so there is no runtime cost.
+The root entry, `payload-pglite`, contains the wrapper, the plugin and the error class: a few kilobytes, no dependencies, and no PGlite code. A test proves that importing it loads neither PGlite, its socket server nor the directory lock. Without a `url` it returns your adapter or config unchanged.
 
 The engine lives in `payload-pglite/server` and the `payload-pglite` command. Neither belongs in code a deployment runs; keep `@electric-sql/pglite` and `@electric-sql/pglite-socket` in `devDependencies`.

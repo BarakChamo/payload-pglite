@@ -4,14 +4,16 @@ Issues and pull requests are welcome. For anything bigger than a fix, open an is
 
 ## Setup
 
+You need [Bun](https://bun.sh) and Node 24.22.3 or later in 24, or 26.13.1 and later (the repository develops against Payload 4, which doesn't support Node 22).
+
 ```bash
 bun install
 npm run setup:hooks  # pre-commit: format, lint and Markdown checks on staged files
 npm run dev          # http://payload-pglite.localhost/admin, on PGlite
-npm run check        # everything CI checks except e2e and the Payload 3 run
+npm run check        # what CI checks, except e2e and the Payload 3 and Node 22 runs
 ```
 
-Nothing else to install: the dev app and every test run on PGlite.
+The dev app and every test run on PGlite, so you don't need a database.
 
 | Command                             | What it does                                                                                                    |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |

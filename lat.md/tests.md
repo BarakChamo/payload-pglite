@@ -133,7 +133,7 @@ An owner record naming a process that no longer runs is ignored rather than repo
 
 ## Command
 
-Tests that run the built `payload-pglite` command as a child process.
+Tests that run the `payload-pglite` command as a child process, from source through tsx.
 
 ### Refuses production
 

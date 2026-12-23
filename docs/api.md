@@ -73,7 +73,8 @@ type StartPGliteOptions = {
 
 type RunningPGlite = {
 	/**
-	 * @description Postgresql://postgres:postgres@127.0.0.1:<port>/postgres?sslmode=disable&application_name=…
+	 * @description A loopback URL:
+	 * `postgresql://postgres:postgres@127.0.0.1:<port>/postgres?sslmode=disable&application_name=…`.
 	 * Any number of clients can connect; they take turns on the one session.
 	 */
 	readonly url: string

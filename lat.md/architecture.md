@@ -2,7 +2,7 @@
 
 payload-pglite runs Payload CMS on a real PostgreSQL (PGlite, Postgres compiled to WebAssembly) for development, tests and CI, through Payload's own Postgres adapter.
 
-The core bet: Payload's adapter speaks the Postgres wire protocol to a loopback socket, so it never knows it is not talking to a server. Nothing in the adapter is replaced; [[adapter#withPGlite]] only reshapes its pool settings and lifecycle to fit one embedded session.
+Payload's adapter speaks the Postgres wire protocol to a loopback socket, as it would to a server. Nothing in the adapter is replaced; [[adapter#withPGlite]] only reshapes its pool settings and lifecycle to fit one embedded session.
 
 ## Purpose
 
@@ -28,10 +28,10 @@ One process owns PGlite and exposes it on loopback; every Postgres client, inclu
 
 A running database is a stack of four layers inside one Node.js process, started by [[src/server.ts#startPGlite]]:
 
-1. **PGlite** — the engine, in memory or persisted to a data directory (default `.cache/pglite`).
-2. **Socket server** — `PGLiteSocketServer` from `@electric-sql/pglite-socket`, translating the wire protocol to PGlite calls on an OS-assigned loopback port.
-3. **Session proxy** — [[engine#Session proxy]], the only client of the socket server, which gives the one session to one client at a time.
-4. **Directory lock and owner record** — [[engine#Directory ownership]], so a second process can detect and join the database instead of corrupting it.
+1. **PGlite**: the engine, in memory or persisted to a data directory (default `.cache/pglite`).
+2. **Socket server**: `PGLiteSocketServer` from `@electric-sql/pglite-socket`, translating the wire protocol to PGlite calls on an OS-assigned loopback port.
+3. **Session proxy**: [[engine#Session proxy]], the only client of the socket server, which gives the one session to one client at a time.
+4. **Directory lock and owner record**: [[engine#Directory ownership]], so a second process can detect and join the database instead of corrupting it.
 
 Payload connects through the proxy's URL with a pool capped at one connection. Other tools (seed scripts, `payload migrate`, `psql`) connect to the same URL and take turns. In-process callers use `query` and `exec`, which take turns through the same [[src/gate.ts#SessionGate]].
 
@@ -47,4 +47,8 @@ Production safety is decided once, when the config is built: no PGlite URL means
 
 Supports Payload 3 (at least 3.94) and Payload 4, on `@payloadcms/db-postgres` and `@payloadcms/db-vercel-postgres`.
 
-Payload 3.94 is the floor because it added the transaction-aware document-lock lookup (`findDocumentLocks`) that a single connection needs; without it, lock reads outside the request's transaction would deadlock. CI runs every suite on both Payload majors ([[scripts/test-payload3.sh]]). Pinned versions and results are recorded in [[TESTING.md]].
+Payload 3.94 is the floor because it added the transaction-aware document-lock lookup (`findDocumentLocks`) that a single connection needs; without it, lock reads outside the request's transaction would deadlock. CI runs every suite on both Payload majors ([[scripts/test-payload3.sh]]).
+
+The peer ranges in [[package.json]] allow PGlite 0.5 (from 0.5.14) and pglite-socket 0.2 (from 0.2.17), not PGlite 0.6, so the documented install command pins both. Payload 4 needs Node 24 or 26; Node 22 is supported for Payload 3, and CI runs only the unit tests on it.
+
+Pinned versions and results are recorded in [[TESTING.md]].

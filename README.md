@@ -32,27 +32,26 @@ db: withPGlite(postgresAdapter({ pool: { connectionString: process.env.DATABASE_
 
 ## Why payload-pglite
 
-Payload on Postgres usually means running a database server for development: Docker, a local install, or a shared cloud database. SQLite avoids the server, but it is a different database, with a different adapter, different SQL and different behavior around transactions and locks. payload-pglite gives every checkout its own real Postgres, with no server.
+Payload on Postgres usually means running a database server for development: Docker, a local install, or a shared cloud database. SQLite avoids the server, but it needs a different adapter, speaks different SQL and handles transactions and locks differently. payload-pglite gives every checkout its own Postgres without a server.
 
-|                                            | payload-pglite | Docker or local Postgres | Shared cloud database |    SQLite adapter     |
-| ------------------------------------------ | :------------: | :----------------------: | :-------------------: | :-------------------: |
-| Nothing to install, start or sign up for   |       ✅       |            ❌            |          ❌           |          ✅           |
-| Same adapter and SQL as production         |       ✅       |            ✅            |          ✅           |          ❌           |
-| Its own database per checkout and worktree |       ✅       |        with setup        |          ❌           |          ✅           |
-| An in-memory database per test file        |       ✅       |            ❌            |          ❌           |          ✅           |
-| CI without a database service              |       ✅       |            ❌            |          ❌           |          ✅           |
-| Production config and bundle untouched     |       ✅       |            ✅            |          ✅           | ❌ (a second adapter) |
+|                                            | payload-pglite | Docker or local Postgres | Shared cloud database | SQLite adapter |
+| ------------------------------------------ | :------------: | :----------------------: | :-------------------: | :------------: |
+| Nothing to install, start or sign up for   |       ✅       |            ❌            |          ❌           |       ✅       |
+| Same adapter and SQL as production         |       ✅       |            ✅            |          ✅           |       ❌       |
+| Its own database per checkout and worktree |       ✅       |        with setup        |          ❌           |       ✅       |
+| An in-memory database per test file        |       ✅       |            ❌            |          ❌           |       ✅       |
+| CI without a database service              |       ✅       |            ❌            |          ❌           |       ✅       |
+| Production needs no second adapter         |       ✅       |            ✅            |          ✅           |       ❌       |
 
 ### What makes it different
 
-- **Your production adapter, unchanged.** `@payloadcms/db-postgres` or `@payloadcms/db-vercel-postgres` runs the same SQL, migrations and Drizzle schema it runs in production. One wrapper points it at PGlite in development, and does nothing anywhere else.
-- **Nothing reaches production.** Without a PGlite URL the wrapper returns your adapter itself. The entry your config imports contains no PGlite code, so your deployment's bundle and runtime are exactly what they were.
-- **Nothing to install or run.** PGlite is Postgres compiled to WebAssembly, running inside the process. The `payload-pglite` command starts it, hands your dev server its URL, and shuts it down cleanly when your command exits.
-- **One database per checkout.** Data lives in `.cache/pglite`, on a port the OS picks, behind a lock. Git worktrees, branches with different schemas and parallel projects never collide.
-- **Seed and migrate while the dev server runs.** A second `payload-pglite` (a seed script, `payload migrate`, `psql`) joins the running dev server's database instead of failing. Clients take turns, one transaction at a time.
-- **One script for local and deployed.** `"seed": "payload-pglite tsx seed.ts"` uses PGlite on your machine; with `PAYLOAD_PGLITE=off` set on staging, the same script runs untouched against the real database.
-- **Tests on real Postgres.** `startPGlite()` gives each test file its own in-memory database, and `database.query` / `database.exec` inspect or wipe it while Payload keeps running. A fresh database always gets its schema, so tests can start over as often as they like.
-- **Mistakes surface instead of hiding.** A nested Local API call that forgets `req` deadlocks against its own transaction. A production pool hides that until load; here it fails at once, with `PGliteConnectionWaitError` saying how to fix it.
+- **You develop on the adapter you deploy.** `@payloadcms/db-postgres` or `@payloadcms/db-vercel-postgres` runs the same SQL, migrations and Drizzle schema it runs in production. Without a PGlite URL, `withPGlite` returns your adapter itself, and the entry your config imports contains no PGlite code.
+- **There is no server to manage.** PGlite is Postgres compiled to WebAssembly, and it runs inside the `payload-pglite` process. The command starts it, passes its URL to your dev server, and closes it when your dev server exits.
+- **Each checkout has its own database.** Data lives in `.cache/pglite`, behind a lock and on a port the OS picks, so worktrees and parallel projects don't collide.
+- **You can seed and migrate while the dev server runs.** A second `payload-pglite` (a seed script, `payload migrate`, `psql`) joins the database that's already open. Clients take turns, one transaction at a time.
+- **One script works locally and deployed.** `"seed": "payload-pglite tsx seed.ts"` uses PGlite on your machine. With `PAYLOAD_PGLITE=off` set on staging, the same script runs against staging's database.
+- **Tests run on Postgres too.** `startPGlite()` gives each test file an in-memory database, and `database.query` and `database.exec` inspect or wipe it while Payload keeps running. Every new database gets its schema.
+- **A forgotten `req` fails in development.** A nested Local API call that doesn't pass `req` waits for the connection its own transaction holds. A production pool hides that bug; here the call fails with `PGliteConnectionWaitError`, which says how to fix it.
 
 ## Quick start
 
@@ -60,10 +59,10 @@ Payload on Postgres usually means running a database server for development: Doc
 
 ```bash
 npm install payload-pglite
-npm install --save-dev @electric-sql/pglite @electric-sql/pglite-socket
+npm install --save-dev @electric-sql/pglite@0.5 @electric-sql/pglite-socket@0.2
 ```
 
-The two PGlite packages are only needed by the `payload-pglite` command and by tests, so they stay in `devDependencies`.
+Only the `payload-pglite` command and your tests need the two PGlite packages, so they stay in `devDependencies`. Keep the version ranges: PGlite 0.6 is out, but payload-pglite doesn't support it.
 
 ### 2. Wrap your Postgres adapter
 
@@ -80,7 +79,7 @@ export default buildConfig({
 })
 ```
 
-Prefer plugins? `plugins: [pglitePlugin({ url: process.env.PAYLOAD_PGLITE_URL })]` does the same. Both work with `vercelPostgresAdapter()` too.
+If you'd rather use a plugin, `plugins: [pglitePlugin({ url: process.env.PAYLOAD_PGLITE_URL })]` does the same. Both also work with `vercelPostgresAdapter()`.
 
 ### 3. Run your dev server through `payload-pglite`
 
@@ -94,7 +93,7 @@ Prefer plugins? `plugins: [pglitePlugin({ url: process.env.PAYLOAD_PGLITE_URL })
 }
 ```
 
-`npm run dev` now runs Payload on Postgres. `npm run payload migrate:create` and every other Payload CLI command use the same database. Deployments don't use the command, never get `PAYLOAD_PGLITE_URL`, and run your adapter as shipped.
+`npm run dev` now runs Payload on Postgres. `npm run payload migrate:create` and every other Payload CLI command use the same database. Deployments don't use the command, so they never get `PAYLOAD_PGLITE_URL` and run your adapter as you configured it.
 
 ## Examples
 
@@ -107,7 +106,7 @@ npm run seed          # terminal 2: joins the dev server's database
 npm run payload migrate:status
 ```
 
-No need to stop the dev server: the second command finds the running database through `.cache/pglite/.payload-pglite.json` and runs on it. A seed's transaction pauses the dev server's queries until it commits, so keep seed transactions short.
+The second command finds the running database through `.cache/pglite/.payload-pglite.json` and runs on it. A seed's transaction pauses the dev server's queries until it commits, so keep seed transactions short.
 
 ### One seed script for local and staging
 
@@ -120,7 +119,7 @@ npm run seed                                   # locally: PGlite in .cache/pglit
 PAYLOAD_PGLITE=off npm run seed                # staging: untouched, with staging's DATABASE_URL
 ```
 
-Set `PAYLOAD_PGLITE=off` once in the deployed environment's variables. Without it, `NODE_ENV=production` is refused, so a forgotten setting fails loudly instead of seeding a throwaway database.
+Set `PAYLOAD_PGLITE=off` once in the deployed environment's variables. Without it, `NODE_ENV=production` is refused, so if you forget the setting, the script fails instead of seeding a throwaway database.
 
 ### Monorepos and Turborepo
 
@@ -199,9 +198,11 @@ test('the seed is idempotent and survives a wipe', async () => {
 })
 ```
 
-Test files run in parallel, each on its own database. Give Vitest a `hookTimeout` of a minute or two when many files boot Payload at once. → [Testing](docs/testing.md)
+Test files can run in parallel, each on its own database. Give Vitest a `hookTimeout` of a minute or two when many files boot Payload at once.
 
-### Transactions that roll back for real
+Payload 4's Local API enforces access control by default. Unless your collections are open to the public, pass `overrideAccess: true` when you seed and count in tests. → [Testing](docs/testing.md)
+
+### Roll back a transaction
 
 ```ts
 const transactionID = await payload.db.beginTransaction()
@@ -225,9 +226,9 @@ jobs:
       - run: npm test # PGlite runs inside the test process: no services, containers or secrets
 ```
 
-### Migrations against the engine production runs
+### Generate and run migrations
 
-`push: true` (the default in development) keeps the schema in step as you edit. When you write migrations, generate and run them against PGlite, the same engine and SQL as production:
+`push: true` (the default in development) keeps the schema in step as you edit. When you write migrations, generate them and try them on PGlite before you deploy:
 
 ```bash
 npx payload-pglite payload migrate:create add-summary
@@ -242,7 +243,7 @@ Each has its own README and tests that run in CI on Payload 3 and 4:
 
 - [**Shop**](examples/shop): an existing app with `withPGlite`. Orders take stock in the same transaction, a refused order changes nothing, and concurrent orders never oversell.
 - [**Vercel Postgres with the plugin**](examples/vercel-plugin): a docs site on `vercelPostgresAdapter` with `pglitePlugin`. Editors sign in, drafts stay private, and published pages are public.
-- [**Testing**](examples/testing): one in-memory database per Vitest file, real rollbacks, a seed re-run after a wipe, and how a forgotten `req` fails fast.
+- [**Testing**](examples/testing): one in-memory database per Vitest file, rollbacks, a seed re-run after a wipe, and how a forgotten `req` fails fast.
 - [**Migrations**](examples/migrations): generate, apply and evolve migrations through the Payload CLI under `payload-pglite`, with `push: false`.
 
 ## How it works
@@ -290,10 +291,10 @@ It runs any command: `next dev`, `payload migrate`, a seed script, `turbo dev`. 
 
 |          |                                                                                                                                                         |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Payload  | 3 (≥ 3.94) and 4 (beta)                                                                                                                                 |
+| Payload  | 3 (3.94 or later) and 4 (beta)                                                                                                                          |
 | Adapters | `@payloadcms/db-postgres`, `@payloadcms/db-vercel-postgres` (without `forceUseVercelPostgres`)                                                          |
-| PGlite   | `@electric-sql/pglite` 0.5, `@electric-sql/pglite-socket` 0.2                                                                                           |
-| Node     | 22, 24, 26+ (as Payload requires)                                                                                                                       |
+| PGlite   | `@electric-sql/pglite` 0.5 (0.5.14 or later), `@electric-sql/pglite-socket` 0.2 (0.2.17 or later)                                                       |
+| Node     | 24.22.3 or later in 24, or 26.13.1 and later. Payload 3 also runs on 22 (22.23.5 or later)                                                              |
 | Use      | Development, tests and CI. Never production.                                                                                                            |
 | Limits   | One transaction at a time; `COPY … FROM STDIN` refused; LISTEN/NOTIFY within one client only ([details](docs/how-it-works.md#one-session-many-clients)) |
 

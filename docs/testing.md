@@ -1,6 +1,6 @@
 # Testing
 
-`startPGlite()` from `payload-pglite/server` starts a Postgres in-process, in under a second. Give each test file its own database, boot Payload on it through your real adapter, and your tests run the SQL, transactions and constraints production runs.
+`startPGlite()` from `payload-pglite/server` starts a Postgres in-process, in under a second. Give each test file its own database, boot Payload on it through your real adapter, and your tests use the same SQL, transactions and constraints as production.
 
 ## A Payload per test file
 
@@ -58,7 +58,7 @@ test('an order takes stock', async () => {
 
 The [testing example](../examples/testing) is a complete version, with a moderation hook, a rollback, a seed run again after a wipe and the forgotten-`req` case.
 
-Things to get right:
+A few details matter here:
 
 - **A unique `key` for `getPayload`.** Payload caches one instance per key; without one, a second file in the same worker would get the first file's Payload.
 - **Destroy Payload before closing the database.** `destroy` drains the pool; closing the database first leaves the pool talking to nothing.
@@ -70,7 +70,7 @@ Things to get right:
 
 Every new database gets Payload's schema pushed when Payload connects, including a second or third fresh database in the same process: two `describe` blocks with their own databases, a test that wipes by starting a new database, or a runner without per-file isolation.
 
-Payload's Postgres adapters remember the last schema they pushed, process-wide, and skip a push that matches it. `withPGlite` forces the push on the first connect to each PGlite database, so that skip never leaves a fresh database empty; hot reloads of the same database keep the skip. Before payload-pglite 0.2 this took `PAYLOAD_FORCE_DRIZZLE_PUSH=true`; it is no longer needed, and setting it does no harm.
+Payload's Postgres adapters remember the last schema they pushed, process-wide, and skip a push that matches it. `withPGlite` forces the push on the first connect to each PGlite database, so that skip never leaves a fresh database empty; hot reloads of the same database keep the skip. Before payload-pglite 0.2 this took `PAYLOAD_FORCE_DRIZZLE_PUSH=true`; you no longer need it, but setting it does no harm.
 
 If your tests run migrations instead (`push: false` and `payload.db.migrate()`), none of this applies.
 
@@ -141,7 +141,7 @@ Payload 4's Local API enforces access control by default (Payload 3 bypassed it)
 
 ## Many test files in parallel
 
-Each file boots its own PGlite and pushes the whole schema into it. Alone, that takes a second or two; with a dozen files starting at once on a few cores (`turbo run test` across packages, a CI runner), the same `beforeAll` can take ten times as long and pass Vitest's 10 s default. Raise the hook timeout rather than chasing the number:
+Each file boots its own PGlite and pushes the whole schema into it. Alone, that takes a second or two; with a dozen files starting at once on a few cores (`turbo run test` across packages, a CI runner), the same `beforeAll` can take ten times as long and pass Vitest's 10 s default. Raise the hook timeout generously:
 
 ```ts
 // vitest.config.ts
@@ -157,7 +157,7 @@ If boot times still grow with the number of files, cap the workers so they don't
 
 ## CI
 
-Nothing to set up: PGlite runs inside the test process, so CI needs no database service, container or credentials. Use the timeouts above; slow runners need them most.
+PGlite runs inside the test process, so CI needs no database service, container or credentials. Use the timeouts above, because CI runners are often slow.
 
 ## Jest, node:test and others
 

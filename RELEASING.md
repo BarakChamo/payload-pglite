@@ -10,12 +10,16 @@
    git tag vX.Y.Z && git push origin vX.Y.Z   # the version in package.json
    ```
 
-   The **Release** workflow checks that the tag matches `package.json`, runs the checks, builds the package, attaches the `npm pack` tarball to a GitHub release with the CHANGELOG section as notes, and publishes to npm with provenance once trusted publishing is set up.
+   The **Release** workflow checks that the tag matches `package.json`, runs the static checks and unit tests, builds the package, attaches the `npm pack` tarball to a GitHub release with the CHANGELOG section as notes, and publishes to npm with provenance. It doesn't run the integration tests, so tag only a commit that passed CI.
 
-**Installing a release before it is on npm:** each GitHub release carries the packed tarball, which any package manager installs by URL:
+## Installing from GitHub
+
+Each GitHub release carries the packed tarball, which any package manager can install by URL:
 
 ```bash
 npm install https://github.com/BarakChamo/payload-pglite/releases/download/vX.Y.Z/payload-pglite-X.Y.Z.tgz
 ```
 
-**One-time npm setup:** publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored. A trusted publisher can only be added once the package exists, so publish the first version by hand (`npm publish --provenance=false` from a clean checkout of the tag, after `npm run build`). Then, on npmjs.com, under `payload-pglite` → Settings → Trusted publishing, add a GitHub Actions publisher: repository `BarakChamo/payload-pglite`, workflow `release.yml`. Until then the workflow skips the npm step and still creates the GitHub release.
+## npm trusted publishing
+
+Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored. The publisher is configured on npmjs.com under `payload-pglite` → Settings → Trusted publishing: a GitHub Actions publisher for the repository `BarakChamo/payload-pglite` and the workflow `release.yml`. If you rename the repository or the workflow file, update it there too, or publishing will fail.

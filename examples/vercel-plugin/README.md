@@ -23,12 +23,12 @@ A docs site deployed on Vercel with `@payloadcms/db-vercel-postgres`. `pglitePlu
 
 Don't set `forceUseVercelPostgres: true` in development: it routes queries through Neon's WebSocket driver, which PGlite can't serve, and the plugin refuses it. If you need it in production, set it from the environment: `forceUseVercelPostgres: process.env.NODE_ENV === 'production'`.
 
-## What the tests prove
+## What the tests cover
 
 - **Editors sign in.** `payload.login` hashes and checks the password and writes a session, through PGlite.
 - **Drafts stay private, and published pages are public.** The access rule `req.user ? true : { _status: { equals: 'published' } }` becomes SQL that PGlite runs.
 - **Every save is a version.** Publishing a draft leaves both versions in `_pages_v`.
-- **Unique indexes hold.** A duplicate slug is refused by Postgres itself.
+- **Slugs are unique.** Postgres refuses a duplicate slug.
 
 ## Wrapper or plugin?
 
